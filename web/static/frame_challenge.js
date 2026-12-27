@@ -827,7 +827,7 @@ class FrameChallenge {
   _handlePos(barId, which) {
     const { s, e, ux, uy, nx, ny, len } = this._barAxes(barId);
     const a = this.answers[barId];
-    const inset = Math.min(26, len * 0.2);
+    const inset = Math.min(26, len * 0.3);
     const [base, val] = which === 'mid' ? [[(s[0] + e[0]) / 2, (s[1] + e[1]) / 2], a.mid || 0]
       : which === 'start' ? [[s[0] + ux * inset, s[1] + uy * inset], a.start]
         : [[e[0] - ux * inset, e[1] - uy * inset], a.end];

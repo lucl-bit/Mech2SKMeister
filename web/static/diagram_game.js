@@ -723,7 +723,8 @@ class DiagramGame {
   _drawTrussSystem(w, y) {
     const truss = this.challenge.truss;
     if (!truss) return;
-    const pts = this._visualPoints(truss, 150, y, w - 190, y + 92);
+    const narrow = w < 700;
+    const pts = this._visualPoints(truss, narrow ? 45 : 150, y, narrow ? w - 45 : w - 190, y + 92);
     const ctx = this.ctx;
     ctx.strokeStyle = C.beam; ctx.lineWidth = 5;
     for (const bar of truss.bars) {
@@ -854,6 +855,16 @@ class DiagramGame {
     const space = Math.max(180, h - startY - 14);
     const boxH = Math.min(isBeam ? 78 : 110, (space - (count - 1) * 12) / count);
     const gap = Math.min(64, (space - count * boxH) / Math.max(1, count - 1));
+    // Niedriges, breites Fenster: nebeneinander statt gestapelt, sonst werden
+    // die Kästen zu flach oder ragen unten hinaus.
+    if (boxH < 72 && w >= 720) {
+      const left = 150, col = (w - left - 24) / count;
+      const rowH = Math.max(80, Math.min(120, h - startY - 14));
+      this.challenge.options.forEach((opt, idx) => {
+        this._drawOption(opt, left + idx * col + 48, startY, col - 60, rowH);
+      });
+      return;
+    }
     this.challenge.options.forEach((opt, idx) => {
       this._drawOption(opt, x0, startY + idx * (boxH + gap), boxW, boxH);
     });

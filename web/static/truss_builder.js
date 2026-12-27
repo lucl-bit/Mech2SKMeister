@@ -14,6 +14,7 @@ class TrussBuilder {
     this.supports = {};
     this.freeEnds = new Set();
     this.welds = new Set();        // node_ids that are rigidly welded
+    this.releases = [];            // gelenkige Stabenden an Schweissknoten: {bar_id, joint_id}
     this.loads = {};
     this.loadsZ = {};
     this.distributedLoads = {};  // bar_id → { bar_id, q }
@@ -188,6 +189,7 @@ class TrussBuilder {
       supports: this.supports,
       freeEnds: [...this.freeEnds],
       welds: [...this.welds],
+      releases: this.releases,
       loads: this.loads,
       loadsZ: this.loadsZ,
       distributedLoads: this.distributedLoads,
@@ -201,6 +203,7 @@ class TrussBuilder {
     this.supports = o.supports;
     this.freeEnds = new Set(o.freeEnds);
     this.welds = new Set(o.welds);
+    this.releases = o.releases || [];
     this.loads = o.loads;
     this.loadsZ = o.loadsZ || {};
     this.distributedLoads = o.distributedLoads || {};
@@ -816,6 +819,10 @@ class TrussBuilder {
   }
 
   _clearResults() {
+    // Läuft nach jeder Änderung am System: Gelenkenden gelöschter Stäbe entfernen,
+    // bevor eine neue Stab-ID denselben Wert bekommt.
+    this.releases = this.releases.filter(r => this.members.some(m =>
+      m.bar_id === r.bar_id && (m.start_id === r.joint_id || m.end_id === r.joint_id)));
     this.memberForces = {}; this.beamResults = {}; this.reactions = {};
     this._updateSolveReady();
   }
@@ -823,7 +830,7 @@ class TrussBuilder {
   clear() {
     this._pushUndo();
     this.nodes = []; this.members = []; this.supports = {};
-    this.freeEnds = new Set(); this.welds = new Set(); this.loads = {}; this.loadsZ = {}; this.distributedLoads = {};
+    this.freeEnds = new Set(); this.welds = new Set(); this.releases = []; this.loads = {}; this.loadsZ = {}; this.distributedLoads = {};
     this.memberForces = {}; this.beamResults = {}; this.reactions = {};
     this.nextNodeId = 1; this.activeMemberStart = null;
     this.activeLoadNodeId = null; this.previewLoadEnd = null;
@@ -880,7 +887,9 @@ class TrussBuilder {
     for (const l of (fixture.loads || [])) {
       if (l.kind === 'point' && idByLabel[l.node] !== undefined) {
         const id = idByLabel[l.node];
-        this.loads[id] = { node_id: id, fx: l.fx || 0, fy: l.fy || 0 };
+        this.loads[id] = {
+          node_id: id, fx: l.fx || 0, fy: l.fy || 0, ...(l.pull ? { pull: true } : {}),
+        };
       } else if (l.kind === 'z' && idByLabel[l.node] !== undefined) {
         const id = idByLabel[l.node];
         this.loadsZ[id] = { node_id: id, fz: l.fz || 1, direction: l.direction || 'into' };
@@ -893,8 +902,8 @@ class TrussBuilder {
       }
     }
     if (fixture.markers) this._passthrough.markers = fixture.markers;
-    if (fixture.releases) this._passthrough.releases = fixture.releases;
-    this._releases = (fixture.releases || []).map(r => ({ bar_id: memberIdByBar[r.bar], joint_id: idByLabel[r.node] }));
+    if (fixture.wallSide) this._passthrough.wallSide = fixture.wallSide;
+    this.releases = (fixture.releases || []).map(r => ({ bar_id: memberIdByBar[r.bar], joint_id: idByLabel[r.node] }));
 
     this.memberForces = {}; this.beamResults = {}; this.reactions = {};
     this.manualSolution = {};
@@ -965,7 +974,8 @@ class TrussBuilder {
       { bar_id: 3, start_id: 1, end_id: 3 },
     ];
     this.supports = { 1: 'pin', 3: 'roller' };
-    this.freeEnds = new Set(); this.welds = new Set();
+    this.freeEnds = new Set(); this.welds = new Set(); this.releases = [];
+    this._labelByNodeId = null; this._importUnit = null; this._passthrough = null;
     this.loads = { 2: { node_id: 2, fx: 0, fy: 10 } };
     this.nextNodeId = 4;
     this.memberForces = {}; this.beamResults = {}; this.reactions = {};
@@ -996,6 +1006,7 @@ class TrussBuilder {
       for (const [nid, cnt] of Object.entries(barsAtNode)) {
         if (!this.welds.has(Number(nid)) && cnt >= 2) g += cnt - 1;
       }
+      g += this.releases.length;
       const left = 3 * m + r, right = 3 * j + g;
       if (j < 2) this._setStatus('Noch zu wenige Knoten.');
       else if (m === 0) this._setStatus('Noch keine Stäbe gesetzt.');
@@ -1071,7 +1082,7 @@ class TrussBuilder {
       supports: Object.entries(this.supports).map(([id, t]) => ({ joint_id: Number(id), support_type: t })),
       welds:    [...this.welds],
       distributed_loads: Object.values(this.distributedLoads),
-      releases: this._releases || [],
+      releases: this.releases,
     };
     const resp = await fetch('/api/solve-frame', {
       method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body),
@@ -1660,6 +1671,7 @@ class TrussBuilder {
       fx: Math.round(l.fx * 1000) / 1000,
       fy: Math.round(l.fy * 1000) / 1000,
       label: 'F',
+      ...(l.pull ? { pull: true } : {}),
     }));
     for (const lz of Object.values(this.loadsZ)) {
       loads.push({
@@ -1739,7 +1751,10 @@ class TrussBuilder {
       loads,
       ...(parabolicM.length > 0 ? { parabolicBars: { M: parabolicM } } : {}),
       ...(this._passthrough?.markers ? { markers: this._passthrough.markers } : {}),
-      ...(this._passthrough?.releases ? { releases: this._passthrough.releases } : {}),
+      ...(this._passthrough?.wallSide ? { wallSide: this._passthrough.wallSide } : {}),
+      ...(this.releases.length ? {
+        releases: this.releases.map(r => ({ bar: barIdByMember[r.bar_id], node: nodeLabels[r.joint_id] })),
+      } : {}),
       // Lösungen nur mitgeben, wenn tatsächlich gerechnet/gezeichnet wurde —
       // das Spiel rechnet sonst serverseitig selbst.
       ...(hasTruss || hasBeam || hasManual ? { solutions: { N: N_sol, Q: Q_sol, M: M_sol } } : {}),
