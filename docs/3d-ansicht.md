@@ -12,6 +12,13 @@ verschiebbaren Schnitt. Direktlink: `#3d`, einzelne Karte: `#3d-torsion`.
 
 three.js wird erst beim Öffnen der Ansicht geladen, die übrige Seite bleibt gleich schnell.
 
+## Modell aus dem Builder
+
+«In 3D simulieren» (`App.simulateBuilder` in `app.js`) macht aus dem Builder-Zustand mit
+`cardFromBuilder` eine Karte. Der Builder bleibt dabei erhalten, «← Builder» führt zurück.
+Lasten ⊗/⊙ wirken in 3D wirklich aus der Ebene; der Builder rechnet sie als senkrechte
+Last in der Ebene. Dafür müssen alle Knoten verschweisst sein.
+
 ## Wie geprüft wird
 
 `node --test tests_static/space3d.test.js` vergleicht die Testkarten mit Handformeln

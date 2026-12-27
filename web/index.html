@@ -333,6 +333,7 @@
       <button class="btn-tool" onclick="App.trussBuilder && App.trussBuilder.clear()">Leeren</button>
       <button class="btn-tool" onclick="App.trussBuilder && App.trussBuilder.validate()">System prüfen</button>
       <button class="btn-tool btn-solve" onclick="App.trussBuilder && App.trussBuilder.solve()">Berechnen</button>
+      <button class="btn-tool btn-3d" onclick="App.simulateBuilder()">In 3D simulieren</button>
       <button class="btn-tool btn-solve" id="btn-save-fixture" style="display:none" onclick="App.trussBuilder && App.trussBuilder.saveToServer()">💾 In Datenbank speichern</button>
       <!-- dev-only buttons hidden
       <button class="btn-tool btn-mode" id="btn-edit-solution" onclick="App.trussBuilder && App.trussBuilder.toggleEditMode()">✏ Beanspruchung bearbeiten</button>
@@ -477,7 +478,7 @@
 <div id="lab3d-view" class="view" style="display:none; flex-direction:column;">
   <div class="topbar">
     <div class="topbar-left">
-      <button class="btn-back" onclick="App.showMenu()">← Menü</button>
+      <button class="btn-back" id="lab3d-back" onclick="App.leave3D()">← Menü</button>
       <div>
         <div class="topbar-title">3D-Ansicht</div>
         <div class="topbar-sub">Ziehen dreht, Mausrad oder zwei Finger zoomen.</div>
@@ -531,7 +532,7 @@
           <thead><tr><th>Kontrolle</th><th>3D</th><th>Soll</th><th></th></tr></thead>
           <tbody id="lab3d-checks"></tbody>
         </table>
-        <p class="lab3d-note">Gerechnet mit F = q = 1, l = 1 und EI = 1. Die Verformung ist zur Anschauung stark überhöht.</p>
+        <p class="lab3d-note" id="lab3d-note"></p>
       </div>
     </aside>
   </div>

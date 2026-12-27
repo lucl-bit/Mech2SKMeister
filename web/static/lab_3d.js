@@ -32,9 +32,10 @@
   }
 
   class Lab3D {
-    constructor(host) {
-      this.host = host;
-      this.cards = window.Cards3D.CARDS.slice();
+    /* own: optionale Karte aus dem Builder, steht zuoberst in der Liste */
+    constructor(host, own) {
+      this.host = host; this.own = own || null;
+      this.cards = [...(own ? [own] : []), ...window.Cards3D.CARDS];
       this.time = 0; this.last = null; this.frame = null; this.playing = false; this.closed = false;
       this._tick = this._tick.bind(this);
       this.abort = new AbortController();
@@ -108,6 +109,7 @@
           list.append(b);
         }
       };
+      group('Aus dem Builder', this.own ? [this.own] : []);
       group('Testkarten', window.Cards3D.CARDS);
       group('Prüfungsaufgaben', this.exam || []);
     }
@@ -123,9 +125,13 @@
       }
       this._message('');
       this.card = card; this.sol = result.sol;
-      this.show = card.euler ? null : (card.show || 'Mz');
-      this.ribbon = card.ribbon !== false;
-      this.color = card.color || 'sigma';
+      // Reine Fachwerke: N je Stab einfärben statt leerer M-Verläufe
+      const forces = card.euler ? [] : this.sol.bars.flatMap((b) => [0, 0.5, 1].map((t) => window.SKSpace.forcesAt(b, t * b.len)));
+      const most = (keys) => Math.max(0, ...forces.flatMap((f) => keys.map((k) => Math.abs(f[k]))));
+      const truss = !card.show && !card.euler && most(['Mz', 'My', 'T']) < 1e-6 * most(['N']);
+      this.show = card.euler ? null : (card.show || (truss ? 'N' : most(['My']) > most(['Mz']) ? 'My' : 'Mz'));
+      this.ribbon = card.ribbon !== false && !truss;
+      this.color = card.color || (truss ? 'force' : 'sigma');
       this.cutOn = card.cut !== undefined; this.cut = card.cut || 0.5; this.scale = 1;
       if (this.playing) this.time = 0;
       this.load = loadAt(this.time);
@@ -133,6 +139,8 @@
       $('lab3d-title').textContent = card.title;
       $('lab3d-look').textContent = card.look;
       $('lab3d-source').textContent = card.source || '';
+      $('lab3d-note').textContent = card.note
+        || 'Gerechnet mit F = q = 1, l = 1 und EI = 1. Die Verformung ist zur Anschauung stark überhöht.';
       $('lab3d-cut').max = card.euler ? 1 : this.sol.bars.length;
       $('lab3d-cut').value = this.cut;
       $('lab3d-scale').value = 100;
@@ -143,7 +151,7 @@
         b.setAttribute('aria-current', active ? 'true' : 'false');
         if (active) b.scrollIntoView({ block: 'nearest', inline: 'nearest' });
       });
-      try { history.replaceState(null, '', `#3d-${card.id}`); } catch (err) { /* eingebettete Seite */ }
+      try { history.replaceState(null, '', card.own ? '#' : `#3d-${card.id}`); } catch (err) { /* eingebettete Seite */ }
       this.scene.setCard(card, this.sol);
       this._apply();
       this._draw();

@@ -95,8 +95,42 @@ const App = {
     this._showView('lab3d-view');
     if (this.lab3d) { this.lab3d.open(cardId); return; }
     this._destroyAll();
+    this._setBack3D('← Menü');
     this.lab3d = new window.Lab3D(document.getElementById('lab3d-stage'));
     this.lab3d.start(cardId);
+  },
+
+  // Modell aus dem Builder in 3D. Der Builder bleibt im Hintergrund erhalten
+  // (samt Rückgängig-Verlauf), nur seine Tastenkürzel pausieren.
+  simulateBuilder() {
+    const builder = this.trussBuilder;
+    if (!builder) return;
+    let card;
+    try {
+      card = window.Cards3D.cardFromBuilder(builder);
+      window.Cards3D.solveCard(card);
+    } catch (err) {
+      const singular = /singulär/.test(err.message);
+      builder._setStatus(`3D: ${singular ? 'Das System ist verschieblich. Prüfe Lager und Stäbe.' : err.message}`);
+      return;
+    }
+    window.removeEventListener('keydown', builder._onKey);
+    this._showView('lab3d-view');
+    this._setBack3D('← Builder');
+    this.lab3d = new window.Lab3D(document.getElementById('lab3d-stage'), card);
+    this.lab3d.start(card.id);
+  },
+
+  _setBack3D(text) { document.getElementById('lab3d-back').textContent = text; },
+
+  leave3D() {
+    const builder = this.trussBuilder;
+    if (!builder) { this.showMenu(); return; }
+    this.lab3d.destroy(); this.lab3d = null;
+    if (location.hash) history.replaceState(null, '', location.pathname + location.search);
+    this._showView('builder-view');
+    window.addEventListener('keydown', builder._onKey);
+    builder._onResize();
   },
 
   // Zurück aus dem Builder: in die Datenbank-Liste, wenn er von dort

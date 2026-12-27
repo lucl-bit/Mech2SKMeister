@@ -68,6 +68,7 @@
    *   bars:     [{ id, from, to }],
    *   supports: { id: 'pin' | 'roller_x' | 'roller_y' | 'fixed' },
    *   welds:    [id]        biegesteife Knoten; die übrigen sind Gelenke
+   *   releases: [{ bar, node }]  gelenkiges Stabende an einem biegesteifen Knoten
    *   loads:    [{ node, f: [x, y, z], m: [x, y, z] }],
    *   dist:     [{ bar, q }]  lokal +y, bezogen auf from→to
    *   spatial:  true        räumlich; sonst eben in x-y
@@ -92,7 +93,9 @@
     }
 
     const isHinge = (id) => !welds.has(id) && degree[id] > 1;
-    if (model.spatial && ids.some(isHinge)) throw new Error('Gelenke gibt es nur in ebenen Systemen');
+    const released = new Set((model.releases || []).map((r) => JSON.stringify([r.bar, r.node])));
+    const isReleased = (barId, id) => released.has(JSON.stringify([barId, id]));
+    if (model.spatial && (released.size || ids.some(isHinge))) throw new Error('Gelenke gibt es nur in ebenen Systemen');
 
     // An Gelenken bekommt jedes Stabende seinen eigenen Drehwinkel um z.
     let nDof = 6 * ids.length;
@@ -101,7 +104,8 @@
       b.dofs = [b.from, b.to].flatMap((id) => {
         const base = 6 * index.get(id);
         const d = [0, 1, 2, 3, 4, 5].map((k) => base + k);
-        if (isHinge(id)) { orphan.add(d[5]); d[5] = nDof; nDof += 1; }
+        if (isHinge(id)) orphan.add(d[5]);
+        if (isHinge(id) || isReleased(b.id, id)) { d[5] = nDof; nDof += 1; }
         return d;
       });
     }
@@ -150,6 +154,14 @@
     const d = new Float64Array(nDof);
     free.forEach((dof, i) => { d[dof] = sol[i]; });
 
+    // Rundung kann ein verschiebliches System lösbar aussehen lassen; dann
+    // stimmt aber das Gleichgewicht der freien Freiheitsgrade nicht mehr.
+    const Kd = L.matVec(K, d);
+    const scale = Math.max(...F.map(Math.abs), 1e-12);
+    if (free.some((i) => !(Math.abs(Kd[i] - F[i]) < 1e-5 * scale))) {
+      throw new Error('Das System ist verschieblich. Prüfe Lager und Stäbe.');
+    }
+
     for (const b of bars) {
       b.u = L.matVec(b.T, b.dofs.map((dof) => d[dof]));
       const f = L.matVec(b.k, b.u);
@@ -157,7 +169,6 @@
       b.stiff = stiff;
     }
 
-    const Kd = L.matVec(K, d);
     const reactions = {};
     for (const [id, type] of Object.entries(model.supports)) {
       const base = 6 * index.get(id);
@@ -167,7 +178,7 @@
     }
     const displacements = {};
     ids.forEach((id, i) => { displacements[id] = Array.from(d.slice(6 * i, 6 * i + 3)); });
-    return { bars, reactions, displacements, isHinge };
+    return { bars, reactions, displacements, isHinge, isReleased };
   }
 
   /* Schnittgrössen an der Stelle x (0…len), linkes Schnittufer. */

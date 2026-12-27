@@ -91,6 +91,8 @@ function gridIndex(rows, cols) {
   return idx;
 }
 
+const barVector = (model, b) => model.nodes[b.to].map((v, i) => v - model.nodes[b.from][i]);
+
 export class Scene3D {
   constructor(host) {
     this.host = host;
@@ -154,7 +156,10 @@ export class Scene3D {
     this.box = { min, max };
     this.size = Math.hypot(...max.map((v, i) => v - min[i]));
     const D = this.size;
-    this.section = makeSection(card.section || { b: 0.05 * D, h: 0.066 * D });
+    // Bei Systemen aus vielen kurzen Stäben schlanker zeichnen
+    const lengths = this.model.bars.map((b) => Math.hypot(...barVector(this.model, b)));
+    const h = Math.min(0.066 * D, 0.24 * lengths.reduce((s, v) => s + v, 0) / lengths.length);
+    this.section = makeSection(card.section || { b: 0.76 * h, h });
 
     this.bars = card.euler ? this._eulerBars(sol) : sol.bars.map((b) => this._linearBar(b));
     this._normalise();
@@ -390,6 +395,16 @@ export class Scene3D {
         this._label(id, 'node', () => addScaled(this._nodeState(id).pos, off, 0.07 * D + half * 0.6));
       }
     }
+    // Gelenkige Stabenden an biegesteifen Knoten: Gelenk knapp neben dem Knoten
+    for (const r of this.model.releases || []) {
+      const bar = this.bars.find((b) => b.id === r.bar); const n = half * 0.85;
+      const mesh = new THREE.Mesh(new THREE.CylinderGeometry(n, n, 2.5 * depth, 32).rotateX(Math.PI / 2),
+        new THREE.MeshStandardMaterial({ color: '#FFFFFF', roughness: 0.6 }));
+      const rim = new THREE.Mesh(new THREE.TorusGeometry(n, n * 0.15, 10, 36), new THREE.MeshBasicMaterial({ color: T.beam }));
+      rim.position.z = 1.25 * depth; mesh.add(rim); this.root.add(mesh);
+      const step = Math.min(STATIONS / 4, Math.ceil(2 * half / bar.len * STATIONS));
+      this.joints.push({ mesh, bar, i: bar.from === r.node ? step : STATIONS - step });
+    }
     if (this.euler) {
       this.bars.forEach((bar) => this._label(`Fall ${bar.id}`, 'node', () => addScaled(this.model.nodes[bar.from], [0, 1, 0], 0.2 * D)));
     }
@@ -420,6 +435,7 @@ export class Scene3D {
    * als ziehender Pfeil vom Knoten weg gezeichnet (gleiche Wirkung). */
   _pulls(load) {
     if (this.euler) return false;
+    if (load.pull) return true;
     const p = this.model.nodes[load.node]; const m = Math.hypot(...load.f);
     return this._neighbors(load.node).some((q) => {
       const d = q.map((v, i) => v - p[i]);
@@ -466,7 +482,8 @@ export class Scene3D {
         let angle;
         if (type === 'roller_x') {
           const away = window.DrawUtils.awayVec(p[0], p[1], xy);
-          angle = away && away[0] > 0.3 ? Math.PI / 2 : -Math.PI / 2;
+          const wall = (this.model.wallSide || {})[id];
+          angle = wall ? (wall === 'right' ? Math.PI / 2 : -Math.PI / 2) : away && away[0] > 0.3 ? Math.PI / 2 : -Math.PI / 2;
         } else angle = window.DrawUtils.supportSide(p[0], p[1], xy) < 0 ? Math.PI : 0;
         base.rotation.z = angle; moving.rotation.z = angle;
       }
@@ -601,20 +618,24 @@ export class Scene3D {
       }
       fp.needsUpdate = true; lp.needsUpdate = true;
       // Werte an den Enden und am inneren Extremum, gleiche Werte am selben Ort nur einmal
+      const valueAt = (i) => bar.stations[i].f[show];
       let inner = 0;
-      for (let i = 1; i < STATIONS; i += 1) if (Math.abs(bar.stations[i].f[show]) > Math.abs(bar.stations[inner].f[show]) + 1e-9) inner = i;
+      for (let i = 1; i < STATIONS; i += 1) {
+        if ((valueAt(i) - valueAt(i - 1)) * (valueAt(i + 1) - valueAt(i)) <= 0) { inner = i; break; }
+      }
       const flat = bar.stations.every((s) => Math.abs(s.f[show] - bar.stations[0].f[show]) < 1e-6 * this.peak[show]);
-      const indices = flat ? [STATIONS / 2] : [0, STATIONS, ...(bar.q && inner > 0 && inner < STATIONS ? [inner] : [])];
+      const indices = flat ? [STATIONS / 2] : [0, STATIONS, ...(bar.q && inner ? [inner] : [])];
       indices.forEach((i, j) => {
-        const value = bar.stations[i].f[show];
+        const value = valueAt(i);
         if (Math.abs(value) < 0.02 * this.peak[show] || load < 0.05) return;
         let p = ribbon ? addScaled(point(i, true), side, Math.sign(value) * 0.04 * D)
           : addScaled(this._place(bar, i, 0, 0), [0, 0, -1], front);
         // Drei Stellen nur, wenn der Endwert sie braucht (z. B. 0.125)
-        const digits = Math.abs(value * 100 - Math.round(value * 100)) > 1e-3 ? 3 : 2;
+        const digits = Math.abs(value) < 5 && Math.abs(value * 100 - Math.round(value * 100)) > 1e-3 ? 3 : 2;
         const text = `${value > 0 ? '+' : '−'}${Math.abs(value * load).toFixed(digits)}`;
         if (ribbon && nodes.some((n) => Math.hypot(n[0] - p[0], n[1] - p[1]) < 0.055 * D)) p = addScaled(p, side, Math.sign(value) * 0.06 * D);
         if (seen.some((s) => s.text === text && Math.hypot(...s.p.map((v, n) => v - p[n])) < 0.05 * D)) return;
+        while (ribbon && seen.some((s) => Math.hypot(...s.p.map((v, n) => v - p[n])) < 0.05 * D)) p = addScaled(p, side, Math.sign(value) * 0.05 * D);
         seen.push({ text, p });
         const l = d.labels[j]; l.at = p; l.shown = true; l.el.textContent = text; l.el.style.color = ribbon ? QUANTITY_COLOR[show] : '';
       });
@@ -661,8 +682,7 @@ export class Scene3D {
 
   _buildGround() {
     const D = this.size; const { min, max } = this.box;
-    const span = Math.ceil(D * 1.8);
-    const grid = new THREE.GridHelper(span, span * 2, T.gridMajor, T.gridMinor);
+    const grid = new THREE.GridHelper(D * 1.9, 16, T.gridMajor, T.gridMinor);
     grid.position.set((min[0] + max[0]) / 2, -max[1] - 0.24 * D, -(min[2] + max[2]) / 2);
     this.root.add(grid);
   }
@@ -731,7 +751,7 @@ export class Scene3D {
       this.bars.forEach((bar) => this._updateBar(bar, cut && cut.bar === bar ? cut.station : null));
       const at = new THREE.Vector3();
       for (const j of this.joints) {
-        const s = this._nodeState(j.id); j.mesh.position.copy(v3(s.pos));
+        j.mesh.position.copy(v3(j.bar ? this._place(j.bar, j.i, 0, 0) : this._nodeState(j.id).pos));
       }
       for (const s of this.supports) s.moving.position.copy(at.copy(v3(this._nodeState(s.id).pos)));
       this.loads.forEach((update) => update(this._loadFraction()));

@@ -11,7 +11,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 
 const WEB = path.join(__dirname, '..', 'web');
-const { CARDS, solveCard, cardFromFixture } = require(path.join(WEB, 'static', 'cards_3d.js'));
+const { CARDS, solveCard, cardFromFixture, cardFromBuilder } = require(path.join(WEB, 'static', 'cards_3d.js'));
 const { solveSpace, forcesAt, displacementAt } = require(path.join(WEB, 'static', 'solver_space.js'));
 const fixtures = JSON.parse(fs.readFileSync(path.join(WEB, 'data', 'fixtures.json'), 'utf8'));
 
@@ -67,4 +67,53 @@ test('Verschiebliches System wird abgelehnt statt gezeichnet', () => {
     nodes: { A: [0, 0, 0], B: [1, 0, 0] }, bars: [{ id: 'AB', from: 'A', to: 'B' }],
     supports: { A: 'roller_y', B: 'roller_y' }, loads: [{ node: 'B', f: [1, 0, 0] }],
   }), /singulär/);
+});
+
+/* ---- Modelle aus dem Builder ---- */
+
+const builder = (patch) => ({
+  SNAP: 24, nodes: [], members: [], supports: {}, welds: new Set(), loads: {}, loadsZ: {}, distributedLoads: {}, releases: [], ...patch,
+});
+const line = { // Kragarm 1–2, 4 Kästchen lang
+  nodes: [{ node_id: 1, x: 240, y: 120 }, { node_id: 2, x: 336, y: 120 }],
+  members: [{ bar_id: 1, start_id: 1, end_id: 2 }], supports: { 1: 'fixed' },
+};
+
+test('Builder: Beispiel-Fachwerk', () => {
+  const card = cardFromBuilder(builder({
+    nodes: [{ node_id: 1, x: 240, y: 480 }, { node_id: 2, x: 480, y: 240 }, { node_id: 3, x: 720, y: 480 }],
+    members: [{ bar_id: 1, start_id: 1, end_id: 2 }, { bar_id: 2, start_id: 2, end_id: 3 }, { bar_id: 3, start_id: 1, end_id: 3 }],
+    supports: { 1: 'pin', 3: 'roller' }, loads: { 2: { node_id: 2, fx: 0, fy: 10 } },
+  }));
+  const { sol, checks } = solveCard(card);
+  assert.ok(checks.every((c) => c.ok), JSON.stringify(checks));
+  assert.ok(Math.abs(forcesAt(sol.bars[2], 0).N - 5) < 1e-2, 'Zugband trägt F/2');
+});
+
+test('Builder: Last aus der Ebene biegt räumlich', () => {
+  const { sol, checks } = solveCard(cardFromBuilder(builder({ ...line, loadsZ: { 2: { node_id: 2, fz: 3, direction: 'into' } } })));
+  assert.ok(checks.every((c) => c.ok));
+  assert.ok(Math.abs(sol.displacements['2'][2] - 3 * 4 ** 3 / 3) < 1e-6);
+  assert.ok(Math.abs(sol.displacements['2'][1]) < 1e-9);
+});
+
+test('Builder: unfertige Modelle geben eine Meldung', () => {
+  const load = { 2: { node_id: 2, fx: 0, fy: 1 } };
+  const run = (patch) => () => solveCard(cardFromBuilder(builder(patch)));
+  assert.throws(run({}), /Stäben/);
+  assert.throws(run(line), /Last/);
+  assert.throws(run({ ...line, supports: {}, loads: load }), /Lager/);
+  assert.throws(run({ ...line, supports: { 1: 'pin' }, loads: load }), /singulär|verschieblich/);
+});
+
+test('Gelenkiges Stabende an biegesteifem Knoten überträgt kein Moment', () => {
+  const sol = solveSpace({
+    nodes: { A: [0, 0, 0], B: [2, 0, 0], C: [4, 0, 0], D: [2, 2, 0] },
+    bars: [{ id: 'AB', from: 'A', to: 'B' }, { id: 'BC', from: 'B', to: 'C' }, { id: 'BD', from: 'B', to: 'D' }],
+    supports: { A: 'fixed', D: 'fixed' }, welds: ['B'], releases: [{ bar: 'BD', node: 'B' }],
+    loads: [{ node: 'C', f: [0, 1, 0] }],
+  });
+  const m = (id, end) => { const b = sol.bars.find((x) => x.id === id); return forcesAt(b, end * b.len).Mz; };
+  assert.ok(Math.abs(m('BD', 0)) < 1e-9);
+  assert.ok(Math.abs(m('AB', 1) - 2) < 1e-9 && Math.abs(m('BC', 0) - 2) < 1e-9, 'Durchlaufender Balken trägt F·2');
 });

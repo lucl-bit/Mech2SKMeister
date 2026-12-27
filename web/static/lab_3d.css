@@ -73,3 +73,5 @@
 }
 .lab3d-panel sub, .lab3d-label sub { font-size: .75em; line-height: 0; }
 #lab3d-view .btn-back { white-space: nowrap; }
+.btn-3d { background: var(--ink); border-color: var(--ink); color: #fff; font-weight: 700; }
+.btn-3d:hover { filter: brightness(1.35); }

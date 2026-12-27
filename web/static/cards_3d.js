@@ -25,8 +25,8 @@
 
   const bar = (sol, id) => sol.bars.find((b) => b.id === id);
   const at = (sol, id, t) => { const b = bar(sol, id); return forcesAt(b, t * b.len); };
-  const check = (label, formula, got, want) => ({
-    label, formula, got, want, ok: Math.abs(got - want) <= 1e-4 * Math.max(1, Math.abs(want)),
+  const check = (label, formula, got, want, size = 1) => ({
+    label, formula, got, want, ok: Math.abs(got - want) <= 1e-4 * Math.max(1, size, Math.abs(want)),
   });
 
   const CARDS = [
@@ -231,7 +231,7 @@
     const loads = []; const dist = [];
     for (const ld of fix.loads || []) {
       const label = ld.label || '';
-      if (ld.kind === 'point') loads.push({ node: ld.node, f: [Number(ld.fx) || 0, Number(ld.fy) || 0, 0], label });
+      if (ld.kind === 'point') loads.push({ node: ld.node, f: [Number(ld.fx) || 0, Number(ld.fy) || 0, 0], label, pull: ld.pull });
       else if (ld.kind === 'moment') loads.push({ node: ld.node, m: [0, 0, Number(ld.mz) || 0], label });
       else if (ld.kind === 'z') loads.push({ node: ld.node, f: [0, (ld.direction === 'into' ? 1 : -1) * (Number(ld.fz) || 1), 0], label });
       else if (ld.kind === 'distributed') dist.push({ bar: ld.bar, q: Number(ld.q) || 1, label });
@@ -240,6 +240,7 @@
       nodes: Object.fromEntries(Object.entries(fix.nodes).map(([id, n]) => [id, [Number(n.x), Number(n.y), 0]])),
       bars: fix.bars.map((b) => ({ id: b.id, from: b.from, to: b.to })),
       supports: { ...(fix.supports || {}) }, welds: [...(fix.welds || [])], loads, dist,
+      releases: (fix.releases || []).map((r) => ({ bar: r.bar, node: r.node })), wallSide: fix.wallSide || {},
     };
     return { id: fix.id, title: fix.title, source: fix.source || '', look: fix.description || '', model, checks: compareWithFrame };
   }
@@ -252,6 +253,7 @@
       Object.entries(model.supports).map(([id, type]) => ({ joint_id: id, support_type: type })),
       model.loads.map((l) => ({ joint_id: l.node, fx: (l.f || [0])[0], fy: (l.f || [0, 0])[1], mz: (l.m || [0, 0, 0])[2] })),
       new Set(model.welds), sol.bars.filter((b) => b.q).map((b) => ({ bar_id: b.id, q: b.q })),
+      model.releases.map((r) => ({ bar_id: r.bar, joint_id: r.node })),
     ).bar_forces;
     const worst = { N: 0, Q: 0, M: 0 };
     for (const b of sol.bars) {
@@ -263,23 +265,86 @@
         worst.M = Math.max(worst.M, Math.abs(f.Mz + ref[`M_${end}`])); // M_kurs = −M_fem
       }
     }
-    const sum = [0, 0, 0];
-    const add = (p, f, mz) => { sum[0] += f[0]; sum[1] += f[1]; sum[2] += p[0] * f[1] - p[1] * f[0] + mz; };
-    for (const l of model.loads) add(model.nodes[l.node], l.f || [0, 0, 0], (l.m || [0, 0, 0])[2]);
-    for (const b of sol.bars) {
-      const p = model.nodes[b.from].map((v, i) => v + b.ex[i] * b.len / 2);
-      add(p, b.ey.map((v) => v * b.q * b.len), 0);
-    }
-    for (const [id, r] of Object.entries(sol.reactions)) add(model.nodes[id], r.f, r.m[2]);
     return [
       check('N: grösste Abweichung zum 2D-Löser', '0', worst.N, 0),
       check('Q: grösste Abweichung zum 2D-Löser', '0', worst.Q, 0),
       check('M: grösste Abweichung zum 2D-Löser', '0', worst.M, 0),
-      check('Gleichgewicht ΣF_x', '0', sum[0], 0),
-      check('Gleichgewicht ΣF_y', '0', sum[1], 0),
-      check('Gleichgewicht ΣM', '0', sum[2], 0),
+      ...equilibrium(sol, model),
     ];
   }
 
-  return { CARDS, solveCard, cardFromFixture };
+  /* Summe aller Lasten und Lagerkräfte, unabhängig vom Lösungsweg. */
+  function equilibrium(sol, model) {
+    const sum = [0, 0, 0, 0, 0, 0]; let size = 1;
+    const add = (p, f, m) => {
+      const lever = [p[1] * f[2] - p[2] * f[1], p[2] * f[0] - p[0] * f[2], p[0] * f[1] - p[1] * f[0]];
+      for (let i = 0; i < 3; i += 1) { sum[i] += f[i]; sum[3 + i] += lever[i] + m[i]; }
+      size = Math.max(size, ...f.map(Math.abs), ...lever.map(Math.abs));
+    };
+    for (const l of model.loads) add(model.nodes[l.node], l.f || [0, 0, 0], l.m || [0, 0, 0]);
+    for (const b of sol.bars) {
+      const p = model.nodes[b.from].map((v, i) => v + b.ex[i] * b.len / 2);
+      add(p, b.ey.map((v) => v * b.q * b.len), [0, 0, 0]);
+    }
+    for (const [id, r] of Object.entries(sol.reactions)) add(model.nodes[id], r.f, r.m);
+    return [
+      check('Gleichgewicht ΣF_x', '0', sum[0], 0, size),
+      check('Gleichgewicht ΣF_y', '0', sum[1], 0, size),
+      ...(model.spatial ? [check('Gleichgewicht ΣF_z', '0', sum[2], 0, size)] : []),
+      check('Gleichgewicht ΣM', '0', model.spatial ? Math.hypot(...sum.slice(3)) : sum[5], 0, size),
+    ];
+  }
+
+  /* Eigenes Modell aus dem Builder. Lasten ⊗/⊙ wirken hier wirklich aus der
+   * Ebene; der Builder selbst rechnet sie als senkrechte Last in der Ebene. */
+  function cardFromBuilder(b) {
+    const name = (id) => String(id);
+    const used = new Set(b.members.flatMap((m) => [m.start_id, m.end_id]));
+    if (!used.size) throw new Error('Baue zuerst ein System aus Stäben.');
+    const zLoads = Object.values(b.loadsZ);
+    const planeLoads = Object.values(b.loads).filter((l) => l.fx || l.fy);
+    const moments = ((b._passthrough && b._passthrough.loads) || []).filter((l) => l.kind === 'moment');
+    const dist = Object.values(b.distributedLoads);
+    if (!planeLoads.length && !zLoads.length && !dist.length && !moments.length) throw new Error('Setze zuerst eine Last.');
+    if ([...planeLoads, ...zLoads].some((l) => !used.has(l.node_id))) throw new Error('Eine Last hängt an einem Knoten ohne Stab.');
+    const supports = Object.entries(b.supports).filter(([id]) => used.has(Number(id)));
+    if (!supports.length) throw new Error('Setze zuerst ein Lager.');
+
+    const nodes = b.nodes.filter((n) => used.has(n.node_id));
+    const left = Math.min(...nodes.map((n) => n.x)); const top = Math.min(...nodes.map((n) => n.y));
+    const barName = new Map(b.members.map((m) => [m.bar_id, `${m.start_id}–${m.end_id}`]));
+    const byLabel = (label) => {
+      const hit = Object.entries(b._labelByNodeId || {}).find(([, l]) => l === label);
+      return hit ? hit[0] : label;
+    };
+    const amount = (v) => String(Math.round(v * 100) / 100);
+    const spatial = zLoads.length > 0;
+    const degree = (id) => b.members.filter((m) => m.start_id === id || m.end_id === id).length;
+    if (spatial && (nodes.some((n) => degree(n.node_id) > 1 && !b.welds.has(n.node_id)) || (b.releases || []).length)) {
+      throw new Error('Lasten aus der Ebene (⊗/⊙) gehen in 3D nur, wenn alle Knoten verschweisst sind.');
+    }
+    const model = {
+      nodes: Object.fromEntries(nodes.map((n) => [name(n.node_id), [(n.x - left) / b.SNAP, (n.y - top) / b.SNAP, 0]])),
+      bars: b.members.map((m) => ({ id: barName.get(m.bar_id), from: name(m.start_id), to: name(m.end_id) })),
+      supports: Object.fromEntries(supports), welds: [...b.welds].filter((id) => used.has(id)).map(name),
+      releases: (b.releases || []).map((r) => ({ bar: barName.get(r.bar_id), node: name(r.joint_id) })),
+      wallSide: {}, spatial,
+      loads: [
+        ...planeLoads.map((l) => ({ node: name(l.node_id), f: [l.fx, l.fy, 0], label: amount(Math.hypot(l.fx, l.fy)), pull: l.pull })),
+        ...zLoads.map((l) => ({ node: name(l.node_id), f: [0, 0, (l.direction === 'into' ? 1 : -1) * l.fz], label: amount(l.fz) })),
+        ...moments.map((l) => ({ node: byLabel(l.node), m: [0, 0, Number(l.mz) || 0], label: l.label || 'M' })),
+      ],
+      dist: dist.map((d) => ({ bar: barName.get(d.bar_id), q: d.q, label: `q = ${amount(Math.abs(d.q))}` })),
+    };
+    return {
+      id: 'eigenes-modell', own: true, title: 'Dein Modell', model,
+      look: spatial
+        ? 'Lasten ⊗ und ⊙ wirken hier wirklich aus der Ebene. Der Builder rechnet sie vereinfacht in der Ebene, die Werte unterscheiden sich deshalb.'
+        : 'Dein System aus dem Builder unter Last. Knotennummern und Schnittgrössen sind dieselben wie dort.',
+      note: 'Längen in Rasterkästchen, Kräfte wie im Builder. Alle Stäbe haben denselben Querschnitt. Die Verformung ist zur Anschauung überhöht.',
+      checks: spatial ? equilibrium : compareWithFrame,
+    };
+  }
+
+  return { CARDS, solveCard, cardFromFixture, cardFromBuilder };
 });
