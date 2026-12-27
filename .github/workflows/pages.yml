@@ -37,6 +37,9 @@ jobs:
       - name: Golden-Vergleich JS gegen Python
         run: node --test tests_static/solver.test.js
 
+      - name: Inertia Lab gegen unabhängige Geometrie-Rechnung
+        run: node tests_static/inertia_verify.js
+
       # Golden-Werte mit Toleranz pruefen, nicht bit-exakt: numpy nutzt je
       # Plattform ein anderes BLAS, np.linalg.solve weicht in der letzten
       # Stelle ab (macOS Accelerate gegen OpenBLAS auf dem Runner).

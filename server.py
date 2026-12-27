@@ -14,7 +14,7 @@ from flask import Flask, jsonify, request, send_from_directory
 
 sys.path.insert(0, str(Path(__file__).parent))
 
-from schnittkraft_trainer.game.console_game import load_convention
+from schnittkraft_trainer.mechanics.sign_convention import load_convention
 from schnittkraft_trainer.game.diagram_challenges import (
     DiagramChallenge,
     FrameVisual,

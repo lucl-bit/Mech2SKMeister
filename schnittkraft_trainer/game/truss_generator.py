@@ -1,6 +1,6 @@
 """Generator für zufällige, statisch bestimmte Fachwerke.
 
-Erzeugt Fixtures im Format von web/static/frame_fixtures.js (Koordinaten in
+Erzeugt Fixtures im Format von data/exam_fixtures.json (Koordinaten in
 Grid-Einheiten, y positiv nach unten, fy > 0 = Last nach unten, Kräfte in kN).
 Die Lösung wird vom Frontend live über /api/solve-truss berechnet — der
 Generator muss nur eine gültige, lösbare, "interessante" Geometrie liefern.

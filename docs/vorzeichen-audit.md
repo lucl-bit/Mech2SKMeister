@@ -1,5 +1,9 @@
 # Vorzeichen-Audit — Mech2 Beanspruchungsmeister
 
+> Die hier genannten Dateien `truss_builder.js`, `frame_challenge.js` und
+> `diagram_game.js` sind inzwischen auf gleichnamige Ordner aufgeteilt,
+> `frame_fixtures.js` ist durch `exam_fixtures.json` ersetzt.
+
 Stand: 2026-07-15 (Branch `redesign`). Geprüft gegen **ETH Mechanik II (Prof. D. Mohr, D-BAUG/D-MAVT)**, belegt anhand `schnittkraft_trainer/exams/FS 2025.pdf`.
 
 ## 1. Die maßgebliche Kurs-Konvention

@@ -4,6 +4,9 @@ import json
 from dataclasses import dataclass
 from pathlib import Path
 
+from schnittkraft_trainer.mechanics.internal_forces import internal_forces_at
+from schnittkraft_trainer.mechanics.sign_convention import SignConvention
+from schnittkraft_trainer.mechanics.solver import solve_support_reactions
 from schnittkraft_trainer.model.structure import Beam
 
 
@@ -67,6 +70,17 @@ def save_task(task: BeamTask, path: Path) -> None:
         file.write("\n")
 
 
-def load_tasks_from_folder(folder: Path) -> list[BeamTask]:
-    tasks = [load_task(path) for path in sorted(folder.glob("*.json"))]
-    return sorted(tasks, key=lambda task: (task.level, task.task_id))
+def expected_answers(task: BeamTask, convention: SignConvention) -> dict[str, float]:
+    reactions = solve_support_reactions(task.beam)
+    forces = internal_forces_at(
+        task.beam,
+        x=task.section_x,
+        convention=convention,
+        reactions=reactions,
+    )
+    return {
+        "Ay": reactions.ay,
+        "By": reactions.by,
+        "Q": forces.shear_force,
+        "M": forces.bending_moment,
+    }

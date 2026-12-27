@@ -22,7 +22,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
-from schnittkraft_trainer.game.console_game import load_convention
+from schnittkraft_trainer.mechanics.sign_convention import load_convention
 from schnittkraft_trainer.game.truss_generator import generate_truss_fixture
 from schnittkraft_trainer.mechanics.truss_solver import (
     JointLoad,
@@ -38,7 +38,7 @@ DATA_DIR = ROOT / "schnittkraft_trainer" / "data"
 WEB_DATA = ROOT / "web" / "data"
 TESTS = ROOT / "tests_static"
 
-CHALLENGE_NUMBERS = range(1, 21)  # 1-10 Balken, 11-20 Fachwerk (siehe diagram_game.js)
+CHALLENGE_NUMBERS = range(1, 21)  # 1-10 Balken, 11-20 Fachwerk (siehe web/static/diagram_game/game.js)
 
 
 def build_challenges(seeds: int) -> None:
@@ -74,7 +74,7 @@ def copy_fixtures() -> None:
 
 
 def fixture_to_payload(fix: dict) -> tuple[str, dict]:
-    """Baut denselben Loeser-Aufruf, den frame_challenge.js schickt.
+    """Baut denselben Loeser-Aufruf, den web/static/frame_challenge/solution.js schickt.
 
     Rueckgabe: ("truss"|"frame", payload). IDs bleiben Strings wie im Frontend.
     """
@@ -176,7 +176,7 @@ def build_golden(seeds: int) -> None:
 
 
 def _numeric_id_cases() -> list[dict]:
-    """Faelle mit numerischen IDs - so schickt truss_builder.js seine Aufrufe.
+    """Faelle mit numerischen IDs - so schickt der Builder seine Aufrufe.
 
     Python sortiert Zahlen numerisch, Strings lexikografisch; beide Wege muessen
     in JS dasselbe ergeben.
