@@ -592,6 +592,11 @@ select {
 
 /* Inertia Lab: Knöpfe und Punkte in einer Zeile */
 #inertia-view .topbar-right { flex-direction: row; align-items: center; gap: 10px; }
+#inertia-view .topbar .btn-back, #inertia-source-filter { white-space: nowrap; flex-shrink: 0; }
+@media (max-width: 960px) and (min-width: 721px) {
+  #inertia-view .topbar { padding-left: 14px; padding-right: 14px; gap: 10px; }
+  #inertia-view .topbar-title { font-size: 1rem; line-height: 1.2; }
+}
 @media (max-width: 720px) {
   #inertia-view .topbar { flex-wrap: wrap; gap: 8px; }
   #inertia-view .topbar-left { flex: 1 1 100%; }
@@ -601,6 +606,13 @@ select {
   #inertia-view .points-display { margin-left: auto; }
   .inertia-input { width: 104px; }
   .cheatsheet-table th, .cheatsheet-table td { padding: 5px 3px; font-size: .7rem; }
+}
+/* Niedrige Fenster: Tabelle ohne Scrollen sichtbar */
+@media (max-height: 780px) and (orientation: landscape) {
+  #inertia-question { padding-top: 10px; font-size: 1.02rem; line-height: 1.35; }
+  #inertia-figure { flex-basis: 230px; }
+  #inertia-answers { padding-bottom: 12px; }
+  .inertia-choice { min-height: 66px; padding: 4px 4px 6px; font-size: 1.02rem; }
 }
 /* Schmal und hochkant: alles in einer Spalte, die Zeichnung bleibt oben stehen */
 @media (max-width: 860px) and (orientation: portrait) {

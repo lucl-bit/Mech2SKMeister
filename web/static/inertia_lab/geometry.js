@@ -123,10 +123,10 @@ function formatNum(x) {
   return numerator(e) + (e.d === 1 ? '' : '/' + e.d);
 }
 
-// Länge mit Einheit wie in den Prüfungen: a, 2a, a/2, √3a
+// Länge mit Einheit wie in den Prüfungen: a, 2a, a/2, √3a, 0.9a
 function formatLength(x, unit) {
   const e = exact(x, 12);
-  if (!e) return formatNum(x) + unit;
+  if (!e || (e.d > 4 && !formatNum(x).includes('/'))) return formatNum(x) + unit;
   const top = e.n === 1 && !e.sym ? unit : numerator(e) + unit;
   return e.d === 1 ? top : `${top}/${e.d}`;
 }
