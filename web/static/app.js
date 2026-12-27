@@ -4,11 +4,21 @@ const App = {
   diagramGame: null,
   trussBuilder: null,
   inertiaLab: null,
+  lab3d: null,
 
-  init() {},
+  init() {
+    this._openFromHash();
+    window.addEventListener('hashchange', () => this._openFromHash());
+  },
+
+  // Direktlinks in die 3D-Ansicht: #3d oder #3d-<Karten-ID>
+  _openFromHash() {
+    const match = /^#3d(?:-(.+))?$/.exec(location.hash);
+    if (match) this.show3D(match[1]);
+  },
 
   _showView(id) {
-    for (const vid of ['menu-view', 'game-view', 'builder-view', 'inertia-view', 'settings-view']) {
+    for (const vid of ['menu-view', 'game-view', 'builder-view', 'inertia-view', 'lab3d-view', 'settings-view']) {
       const el = document.getElementById(vid);
       if (!el) continue;
       el.style.display = vid === id ? (vid === 'menu-view' ? '' : 'flex') : 'none';
@@ -19,11 +29,13 @@ const App = {
     if (this.diagramGame)  { this.diagramGame.destroy();  this.diagramGame  = null; }
     if (this.trussBuilder) { this.trussBuilder.destroy(); this.trussBuilder = null; }
     if (this.inertiaLab)   { this.inertiaLab.destroy();   this.inertiaLab   = null; }
+    if (this.lab3d)        { this.lab3d.destroy();        this.lab3d        = null; }
   },
 
   showMenu() {
     this._showView('menu-view');
     this._destroyAll();
+    if (location.hash.startsWith('#3d')) history.replaceState(null, '', location.pathname + location.search);
   },
 
   showDiagramGame(mode) {
@@ -77,6 +89,14 @@ const App = {
     this.inertiaLab = new window.InertiaLab(canvas, wrap, level || 'mid');
     // Resize warten, bis Layout steht
     requestAnimationFrame(() => this.inertiaLab.start());
+  },
+
+  show3D(cardId) {
+    this._showView('lab3d-view');
+    if (this.lab3d) { this.lab3d.open(cardId); return; }
+    this._destroyAll();
+    this.lab3d = new window.Lab3D(document.getElementById('lab3d-stage'));
+    this.lab3d.start(cardId);
   },
 
   // Zurück aus dem Builder: in die Datenbank-Liste, wenn er von dort

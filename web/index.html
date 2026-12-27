@@ -6,6 +6,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, user-scalable=no">
   <title>Mech2 Beanspruchungsmeister</title>
   <link rel="stylesheet" href="static/style.css">
+  <link rel="stylesheet" href="static/lab_3d.css">
 </head>
 <body>
 
@@ -142,8 +143,26 @@
       <button class="btn-accent" style="background:#2E9D62">Builder öffnen</button>
     </div>
 
-    <div class="card mode-card" onclick="App.showSettings()">
+    <div class="card mode-card" onclick="App.show3D()">
       <span class="mode-letter">F</span>
+      <div class="card-icon">
+        <svg viewBox="0 0 140 90" xmlns="http://www.w3.org/2000/svg">
+          <polygon points="14,20 26,12 26,62 14,70" fill="#6F8094"/>
+          <path d="M26 30 C60 30 92 40 122 60 L122 72 C92 52 60 42 26 42 Z" fill="#D98634"/>
+          <path d="M26 30 C60 30 92 40 122 60 L128 55 C98 35 66 24 32 24 L26 28 Z" fill="#2E9D62"/>
+          <polygon points="122,60 128,55 128,67 122,72" fill="#263447"/>
+          <line x1="125" y1="14" x2="125" y2="42" stroke="#D9534F" stroke-width="3"/>
+          <polygon points="125,52 119,40 131,40" fill="#D9534F"/>
+        </svg>
+      </div>
+      <div class="card-accent" style="background:#263447"></div>
+      <h2>3D-Ansicht <span class="badge-new">Test</span></h2>
+      <p>Systeme unter Last ansehen: Verformung, Spannungen und Schnittgrössen, drehbar in 3D. 10 Testkarten und alle Prüfungsaufgaben.</p>
+      <button class="btn-accent" style="background:#263447">Ansehen</button>
+    </div>
+
+    <div class="card mode-card" onclick="App.showSettings()">
+      <span class="mode-letter">G</span>
       <div class="card-icon">
         <svg viewBox="0 0 140 90" xmlns="http://www.w3.org/2000/svg">
           <rect x="52" y="40" width="36" height="30" rx="5" fill="none" stroke="#6B7A90" stroke-width="3"/>
@@ -454,6 +473,70 @@
   </div>
 </div>
 
+<!-- ===== 3D-ANSICHT ===== -->
+<div id="lab3d-view" class="view" style="display:none; flex-direction:column;">
+  <div class="topbar">
+    <div class="topbar-left">
+      <button class="btn-back" onclick="App.showMenu()">← Menü</button>
+      <div>
+        <div class="topbar-title">3D-Ansicht</div>
+        <div class="topbar-sub">Ziehen dreht, Mausrad oder zwei Finger zoomen.</div>
+      </div>
+    </div>
+  </div>
+  <div class="lab3d-body">
+    <nav class="lab3d-list" id="lab3d-list" aria-label="Karten"></nav>
+    <div class="lab3d-stage" id="lab3d-stage">
+      <div class="lab3d-message" id="lab3d-message" role="status" hidden></div>
+      <div class="lab3d-views" id="lab3d-views">
+        <button type="button" data-v="schraeg">Schräg</button>
+        <button type="button" data-v="vorne">Vorne</button>
+        <button type="button" data-v="seite">Seite</button>
+      </div>
+      <div class="lab3d-legend" id="lab3d-legend"></div>
+    </div>
+    <aside class="lab3d-panel">
+      <div class="lab3d-row">
+        <h2 id="lab3d-title"></h2>
+        <p id="lab3d-look"></p>
+        <p id="lab3d-source"></p>
+      </div>
+      <div class="lab3d-play">
+        <button type="button" class="btn-accent" id="lab3d-play">Pause</button>
+        <div class="lab3d-row">
+          <label for="lab3d-load">Last <output id="lab3d-load-text"></output></label>
+          <input type="range" id="lab3d-load" min="0" max="100" value="0">
+        </div>
+      </div>
+      <div class="lab3d-row" id="lab3d-row-show">
+        <div class="head">Verlauf</div>
+        <div class="lab3d-segment" id="lab3d-show"></div>
+      </div>
+      <div class="lab3d-row" id="lab3d-row-color">
+        <div class="head">Einfärbung</div>
+        <div class="lab3d-segment" id="lab3d-color"></div>
+      </div>
+      <div class="lab3d-row" id="lab3d-row-cut">
+        <label for="lab3d-cut-on">Schnitt <input type="checkbox" id="lab3d-cut-on"></label>
+        <input type="range" id="lab3d-cut" min="0" max="1" step="0.01" value="0.5" aria-label="Lage des Schnitts">
+        <div class="lab3d-readout" id="lab3d-readout"></div>
+      </div>
+      <div class="lab3d-row">
+        <label for="lab3d-scale">Überhöhung der Verformung <output id="lab3d-scale-text"></output></label>
+        <input type="range" id="lab3d-scale" min="0" max="200" value="100">
+      </div>
+      <div class="lab3d-row">
+        <div id="lab3d-verdict"></div>
+        <table class="lab3d-checks">
+          <thead><tr><th>Kontrolle</th><th>3D</th><th>Soll</th><th></th></tr></thead>
+          <tbody id="lab3d-checks"></tbody>
+        </table>
+        <p class="lab3d-note">Gerechnet mit F = q = 1, l = 1 und EI = 1. Die Verformung ist zur Anschauung stark überhöht.</p>
+      </div>
+    </aside>
+  </div>
+</div>
+
 <!-- Statischer Betrieb: Loeser im Browser statt Flask-Backend -->
 <script src="static/solver_linalg.js"></script>
 <script src="static/solver_truss.js"></script>
@@ -471,5 +554,8 @@
 <script src="static/truss_builder.js"></script>
 <script src="static/inertia_fixtures.js"></script>
 <script src="static/inertia_lab.js"></script>
+<script src="static/solver_space.js"></script>
+<script src="static/cards_3d.js"></script>
+<script src="static/lab_3d.js"></script>
 </body>
 </html>
