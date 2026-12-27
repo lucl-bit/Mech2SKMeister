@@ -67,14 +67,14 @@ const App = {
     }
   },
 
-  showInertiaLab(level) {
+  showInertiaLab() {
     const view = document.getElementById('inertia-view');
     if (!view || !window.InertiaLab) return;
     this._showView('inertia-view');
     this._destroyAll();
     const svg  = document.getElementById('inertia-svg');
-    const wrap = document.getElementById('inertia-canvas-wrap');
-    this.inertiaLab = new window.InertiaLab(svg, wrap, level || 'mid');
+    const wrap = document.getElementById('inertia-figure');
+    this.inertiaLab = new window.InertiaLab(svg, wrap);
     // Resize warten, bis Layout steht
     requestAnimationFrame(() => this.inertiaLab.start());
   },

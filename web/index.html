@@ -108,7 +108,7 @@
       <button class="btn-accent" style="background:#D98634">Starten</button>
     </div>
 
-    <div class="card mode-card" onclick="App.showInertiaLab('mid')">
+    <div class="card mode-card" onclick="App.showInertiaLab()">
       <span class="mode-letter">D</span>
       <div class="card-icon">
         <svg viewBox="0 0 140 90" xmlns="http://www.w3.org/2000/svg">
@@ -123,7 +123,7 @@
       </div>
       <div class="card-accent" style="background:#11A8B5"></div>
       <h2>Inertia Lab</h2>
-      <p>Flächenträgheitsmoment I<sub>y</sub> üben: Querschnitt Teil für Teil rechnen, mit Zeichnung, Tipps und Lösungsweg.</p>
+      <p>Flächenträgheitsmoment I<sub>y</sub> üben: 17 Prüfungsaufgaben und eigene Querschnitte, mit Rechenhilfe und Lösungsweg.</p>
       <button class="btn-accent" style="background:#11A8B5">Starten</button>
     </div>
 
@@ -387,6 +387,11 @@
       <button class="btn-back" onclick="App.showMenu()">← Menü</button>
       <div class="topbar-title" id="inertia-title">Inertia Lab</div>
     </div>
+    <div class="kind-filter" id="inertia-source-filter">
+      <button data-s="mix">Mix</button>
+      <button data-s="exam">Prüfungen</button>
+      <button data-s="random">Generator</button>
+    </div>
     <div class="topbar-right">
       <button class="btn-back" onclick="App.inertiaLab.view !== 'idea' && App.inertiaLab.showIdea()">Idee</button>
       <button class="btn-back" onclick="document.getElementById('cheatsheet-panel').classList.toggle('open')">Formeln</button>
@@ -394,8 +399,10 @@
     </div>
   </div>
   <div class="inertia-body">
-    <div class="canvas-wrap" id="inertia-canvas-wrap">
-      <svg id="inertia-svg" role="img" aria-label="Querschnitt mit Abmessungen"></svg>
+    <div class="inertia-sheet">
+      <div id="inertia-question"></div>
+      <div id="inertia-figure"><svg id="inertia-svg" role="img" aria-label="Querschnitt mit Abmessungen"></svg></div>
+      <div id="inertia-answers"></div>
     </div>
     <div class="inertia-side" id="inertia-panel"></div>
   </div>
@@ -478,8 +485,10 @@
 <script src="static/truss_builder/drawing.js"></script>
 <script src="static/truss_builder/solution_editor.js"></script>
 <script src="static/truss_builder/fixture_io.js"></script>
-<script src="static/inertia_fixtures.js"></script>
-<script src="static/inertia_lab/mistakes.js"></script>
+<script src="static/inertia_lab/geometry.js"></script>
+<script src="static/inertia_lab/exam_tasks.js"></script>
+<script src="static/inertia_lab/tasks.js"></script>
+<script src="static/inertia_lab/fields.js"></script>
 <script src="static/inertia_lab/lab.js"></script>
 <script src="static/inertia_lab/drawing.js"></script>
 <script src="static/inertia_lab/panel.js"></script>
