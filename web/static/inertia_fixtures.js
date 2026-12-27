@@ -9,11 +9,10 @@
 //   { type:'circle',   r,    cy, cz, sign }
 //
 // b, h, r, cy, cz sind Vielfache der Einheitenlänge `a`. Eigenträgheitsmomente
-// werden aus den Formeln des Mech2-Formelblatts berechnet:
-//   Rechteck:   I_y = h*b^3/12 , I_z = b*h^3/12
-//   Dreieck:    I_y = h*b^3/36 , I_z = b*h^3/36
-//   Kreis:      I_y = I_z = pi*r^4/4
-// Bezugsachse y ist horizontal, z ist vertikal (wie in der Mech2-Konvention).
+// (y horizontal, z vertikal, I_y = Integral z^2 dA wie in den Prüfungen):
+//   Rechteck:   I_y = b*h^3/12
+//   Dreieck:    I_y = b*h^3/36 (Grundseite parallel zu y), b*h^3/48 (parallel zu z)
+//   Kreis:      I_y = pi*r^4/4
 // Wir berechnen hier I_y, gefragt: "Trägheitsmoment um die y-Achse" =
 //   I_y = sum sign_i * ( I_y_eigen_i + cz_i^2 * A_i ).
 
@@ -49,24 +48,43 @@ const InertiaMath = (function () {
     for (const p of parts) s += partContribIy(p);
     return s;
   }
-  // formatiert "x/y a⁴" mit Bruch-Reduktion bei kleinen Nennern.
-  function formatIaPow4(value) {
-    // suche Bruchapproximation mit Nenner <= 36
-    const eps = 1e-3;
-    for (let den = 1; den <= 36; den++) {
-      const num = Math.round(value * den);
-      if (Math.abs(num / den - value) < eps) {
-        if (num === 0) return '0';
-        const g = gcd(Math.abs(num), den);
-        const n = num / g, d = den / g;
-        if (d === 1) return n + ' a⁴';
-        return n + '/' + d + ' a⁴';
-      }
+  // Eckpunkte [[y, z], ...] eines Teils; Kreis: null.
+  function partVertices(p) {
+    if (p.type === 'rect') {
+      const y0 = p.cy - p.b / 2, y1 = p.cy + p.b / 2;
+      const z0 = p.cz - p.h / 2, z1 = p.cz + p.h / 2;
+      return [[y0, z0], [y1, z0], [y1, z1], [y0, z1]];
     }
-    return value.toFixed(3) + ' a⁴';
+    if (p.type === 'triangle') {
+      // Der Schwerpunkt liegt 1/3 der Höhe von der Grundseite entfernt.
+      const o = p.orient || 'up';
+      if (o === 'up' || o === 'down') {
+        const s = o === 'up' ? 1 : -1;
+        const base = p.cz - s * p.h / 3;
+        return [[p.cy - p.b / 2, base], [p.cy + p.b / 2, base], [p.cy, base + s * p.h]];
+      }
+      const s = o === 'right' ? 1 : -1;
+      const base = p.cy - s * p.b / 3;
+      return [[base, p.cz - p.h / 2], [base, p.cz + p.h / 2], [base + s * p.b, p.cz]];
+    }
+    return null;
   }
-  function gcd(a, b) { while (b) { [a, b] = [b, a % b]; } return a; }
-  return { partArea, partIyOwn, partContribIy, totalIy, formatIaPow4 };
+  function partExtents(p) {
+    if (p.type === 'circle') {
+      return { minY: p.cy - p.r, maxY: p.cy + p.r, minZ: p.cz - p.r, maxZ: p.cz + p.r };
+    }
+    const v = partVertices(p), ys = v.map((q) => q[0]), zs = v.map((q) => q[1]);
+    return { minY: Math.min(...ys), maxY: Math.max(...ys), minZ: Math.min(...zs), maxZ: Math.max(...zs) };
+  }
+  // Wert als gekürzter Bruch (Nenner bis 48), sonst mit drei Nachkommastellen.
+  function formatIaPow4(value) {
+    for (let den = 1; den <= 48; den++) {
+      const num = Math.round(value * den);
+      if (Math.abs(num / den - value) < 1e-6) return (den === 1 ? num : num + '/' + den) + ' a⁴';
+    }
+    return Number(value.toFixed(3)) + ' a⁴';
+  }
+  return { partArea, partIyOwn, partContribIy, totalIy, partVertices, partExtents, formatIaPow4 };
 })();
 
 // ---------- Statische Aufgaben (aus den Altprüfungen + handgemachte) ----------
@@ -124,10 +142,10 @@ const InertiaFixtures = [
     title: 'Kreuzquerschnitt',
     level: 'mid',
     parts: [
-      { type: 'rect', b: 3, h: 1, cy: 0, cz: 0, sign: +1 },
-      { type: 'rect', b: 1, h: 3, cy: 0, cz: 0, sign: +1 },
-      // Überlappung 1*1 abziehen
-      { type: 'rect', b: 1, h: 1, cy: 0, cz: 0, sign: -1 },
+      // Ohne Überlappung zerlegt: Steg in der Mitte, links und rechts ein Arm
+      { type: 'rect', b: 1, h: 3, cy: 0,  cz: 0, sign: +1 },
+      { type: 'rect', b: 1, h: 1, cy: -1, cz: 0, sign: +1 },
+      { type: 'rect', b: 1, h: 1, cy: +1, cz: 0, sign: +1 },
     ],
     outline: plusOutline(3, 1),
   },

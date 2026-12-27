@@ -21,7 +21,7 @@ const window = {};
 const context = vm.createContext({ window, Math, console });
 
 const staticDir = path.join(__dirname, '..', 'web', 'static');
-for (const file of ['theme.js', 'inertia_fixtures.js', 'inertia_lab.js']) {
+for (const file of ['theme.js', 'inertia_fixtures.js', 'inertia_lab/mistakes.js']) {
   const code = fs.readFileSync(path.join(staticDir, file), 'utf8');
   try {
     vm.runInContext(code, context);
@@ -31,7 +31,7 @@ for (const file of ['theme.js', 'inertia_fixtures.js', 'inertia_lab.js']) {
   }
 }
 
-const { InertiaFixtures, InertiaMath, generateInertiaChallenge } = context.window;
+const { InertiaFixtures, InertiaMath, InertiaCheck, generateInertiaChallenge } = context.window;
 
 if (!InertiaMath || !InertiaFixtures || !generateInertiaChallenge) {
   console.error('Fehlende Exports — prüfe ob inertia_fixtures.js window.InertiaMath etc. setzt');
@@ -43,9 +43,9 @@ if (!InertiaMath || !InertiaFixtures || !generateInertiaChallenge) {
 // ────────────────────────────────────────────────────────────────
 
 /**
- * Gibt die Polygon-Eckpunkte [[y,z],...] exakt so zurück, wie drawPartPath
- * in inertia_lab.js die Teile zeichnet (identische Logik, kopiert damit Test
- * die *echte* Zeichengeometrie abbildet und nicht eine abweichende).
+ * Gibt die Polygon-Eckpunkte [[y,z],...] exakt so zurück, wie das
+ * Inertia Lab die Teile zeichnet. Bewusst eigene Rechnung; checkChallenge
+ * vergleicht sie mit InertiaMath.partVertices, das die Zeichnung verwendet.
  */
 function getPartVertices(p) {
   if (p.type === 'rect') {
@@ -213,7 +213,49 @@ function checkChallenge(ch) {
     if (!nearish(calcD, refD)) {
       fail(partId, 'd²·A falsch', calcD.toFixed(6), refD.toFixed(6));
     }
+
+    // Gezeichnete Eckpunkte = Referenzgeometrie
+    checks++;
+    const drawn = JSON.stringify((InertiaMath.partVertices(p) || []).map((v) => v.map((x) => +x.toFixed(9) + 0)));
+    const ref = JSON.stringify(getPartVertices(p).map((v) => v.map((x) => +x.toFixed(9) + 0)));
+    if (drawn !== ref) fail(partId, 'Eckpunkte falsch', drawn, ref);
   });
+
+  // ── 4. Zusammengefasste Teile ergeben dasselbe Total ─────────
+  checks++;
+  const groups = InertiaCheck.groupParts(parts);
+  const sum = groups.reduce((s, g) => s + g.sign * g.members.length * (g.I + g.D), 0);
+  if (!nearish(sum, refIy)) fail(id, 'groupParts falsch', sum, refIy);
+  for (const g of groups) {
+    for (const f of ['A', 'I', 'D']) {
+      checks++;
+      const r = InertiaCheck.checkField(g, f, String(g[f]));
+      if (r.state !== 'ok') fail(id, `Richtiger Wert für ${f} abgelehnt`, r.text, g[f]);
+    }
+  }
+
+  // ── 5. Acht verschiedene Antworten, genau eine richtig ───────
+  checks++;
+  const options = InertiaCheck.buildOptions(parts);
+  const right = options.filter((o) => nearish(o.value, refIy));
+  if (options.length !== 8 || new Set(options.map((o) => o.label)).size !== 8
+      || right.length !== 1 || !right[0].correct || options.some((o) => !o.correct && !o.why)) {
+    fail(id, 'Antwortoptionen falsch', JSON.stringify(options), '8 verschiedene, 1 richtige');
+  }
+}
+
+// ────────────────────────────────────────────────────────────────
+//  Eingaben lesen
+// ────────────────────────────────────────────────────────────────
+
+for (const [text, value] of [
+  ['0.25', 0.25], ['0,25', 0.25], ['1/4', 0.25], ['3*1^3/12', 0.25], ['3·1³/12', 0.25],
+  ['-2^2', -4], ['2^-1', 0.5], ['(1+2)*3', 9], ['2-3-4', -5], ['π/4', Math.PI / 4], ['2(3+1)', 8], ['2pi', 2 * Math.PI],
+  ['', NaN], ['abc', NaN], ['3*', NaN], ['(1', NaN], ['1..2', NaN], ['1/0', NaN], ['alert(1)', NaN],
+]) {
+  checks++;
+  const got = InertiaCheck.parseExpr(text);
+  if (!(Object.is(got, value) || near(got, value))) fail('Eingabe', `"${text}"`, got, value);
 }
 
 // ────────────────────────────────────────────────────────────────

@@ -31,14 +31,15 @@ Klassische Skripte ohne Module, die Reihenfolge steht in `index.html`.
 | `diagram_game/` | Modi The Basics und Speed Run |
 | `frame_challenge/` | Modus Fachwerk Profi |
 | `truss_builder/` | Modus Fachwerk bauen |
-| `inertia_*.js` | Modus Inertia Lab |
+| `inertia_fixtures.js`, `inertia_lab/` | Modus Inertia Lab (Aufgaben, Oberfläche) |
 | `tutor.js` | Tipps und Lösungsweg in Fachwerk Profi |
 | `settings.js`, `scoreboard.js` | Prüfungsdatenbank, Bestenliste |
 
-In den drei Modus-Ordnern definiert die erste Datei (`game.js` bzw.
-`builder.js`) die Klasse mit Zustand und Ablauf. Die übrigen Dateien ergänzen
+In den Modus-Ordnern definiert die erste Datei (`game.js`, `builder.js` bzw.
+`lab.js`) die Klasse mit Zustand und Ablauf. Die übrigen Dateien ergänzen
 Methoden mit `Object.assign(Klasse.prototype, { ... })` nach Aufgabe: `input.js`
-für Bedienung, `drawing.js` für Zeichnen usw. Neue Dateien in `index.html`
+für Bedienung, `drawing.js` für Zeichnen usw. `inertia_lab/mistakes.js` ist
+reine Rechnung und wird von `tests_static/inertia_verify.js` geprüft. Neue Dateien in `index.html`
 eintragen.
 
 ## Python (`schnittkraft_trainer/`)

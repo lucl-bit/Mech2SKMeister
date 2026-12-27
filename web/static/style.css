@@ -308,37 +308,74 @@ select {
   box-shadow: inset 0 -3px 0 currentColor; }
 
 /* ===== INERTIA LAB ===== */
-.inertia-body { display: flex; flex: 1; overflow: hidden; }
-.inertia-body .canvas-wrap { flex: 1 1 50%; min-width: 0; }
+.inertia-body { display: flex; flex: 1; min-height: 0; }
+.inertia-body .canvas-wrap { flex: 1 1 54%; min-width: 0; }
+#inertia-svg { display: block; width: 100%; height: 100%; font-family: var(--font-body); }
+.inertia-part { cursor: pointer; }
 .inertia-side {
-  flex: 1 1 50%; min-width: 320px; background: var(--surface);
-  border-left: 1.5px solid var(--border); padding: 18px 20px;
+  flex: 1 1 46%; min-width: 0; max-width: 640px; background: var(--bg);
+  border-left: 1.5px solid var(--border); padding: 18px 20px 28px;
   overflow-y: auto; display: flex; flex-direction: column; gap: 14px;
 }
-.inertia-table {
-  width: 100%; border-collapse: collapse; font-size: .88rem; background: var(--paper);
-  border: 1.5px solid var(--border); border-radius: 5px; overflow: hidden;
+.inertia-side > * { flex: none; }
+.inertia-steps { display: flex; flex-wrap: wrap; gap: 8px; }
+.inertia-step {
+  padding: 8px 12px; border: 1.5px solid var(--border); border-radius: 5px; background: var(--surface);
+  font: 600 .88rem var(--font-body); color: var(--ink); cursor: pointer; box-shadow: inset 0 -3px 0 var(--c);
 }
-.inertia-table th, .inertia-table td { padding: 8px 10px; border-bottom: 1px solid var(--border); text-align: left; }
-.inertia-table th {
-  background: var(--bg); font-weight: 700; color: var(--muted);
-  font-size: .74rem; text-transform: uppercase; letter-spacing: .06em;
+.inertia-step:hover { border-color: var(--c); }
+.inertia-step.on { background: var(--c); border-color: var(--c); color: #fff; }
+.inertia-card {
+  background: var(--surface); border: 1.5px solid var(--border); border-top: 4px solid var(--c);
+  border-radius: 5px; padding: 14px 16px; font-size: .92rem; line-height: 1.5;
 }
-.inertia-table tbody tr:last-child td { border-bottom: none; }
-.inertia-table td { font-family: var(--font-mono); font-variant-numeric: tabular-nums; }
-.part-chip { padding: 2px 8px; border-radius: 4px; font-weight: 700; font-size: .8rem; margin-right: 6px; font-family: var(--font-body); }
+.inertia-card h3 { font-size: 1.08rem; margin-bottom: 6px; }
+.inertia-card h3 small { font: 500 .88rem var(--font-body); color: var(--muted); margin-left: 6px; }
+.inertia-note { color: var(--muted); font-size: .88rem; margin: 6px 0; }
+.inertia-field { padding: 12px 0; border-top: 1px solid var(--line); }
+.inertia-field-text strong { display: block; }
+.inertia-field-text span { color: var(--muted); font-size: .86rem; }
+.inertia-field-calc { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin-top: 8px; min-height: 40px; }
+.inertia-field-calc label { font-size: 1.02rem; white-space: nowrap; }
+.inertia-entry { white-space: nowrap; }
 .inertia-input {
-  width: 76px; padding: 5px 7px; border: 1.5px solid var(--border); border-radius: 4px;
-  background: #fff; font-size: .88rem; font-family: var(--font-mono);
+  width: 128px; padding: 8px 10px; border: 1.5px solid var(--border); border-radius: 4px;
+  background: #fff; font-size: 1rem; font-family: var(--font-mono);
 }
 .inertia-input:focus { outline: 2px solid var(--blue); outline-offset: -1px; border-color: var(--blue); }
 .inertia-input.ok  { border-color: var(--green); background: #EAF7EF; }
 .inertia-input.bad { border-color: var(--red);   background: #FCEAEA; }
-.inertia-actions { display: flex; gap: 10px; flex-wrap: wrap; }
-.inertia-hint {
-  font-size: .82rem; color: var(--muted); padding: 8px 10px; background: var(--bg);
-  border-radius: 4px; border-left: 3px solid var(--blue);
+.inertia-help, .inertia-link {
+  border: none; background: none; color: var(--blue); font: 600 .88rem var(--font-body);
+  cursor: pointer; padding: 8px 6px; text-decoration: underline; text-underline-offset: 3px;
 }
+.inertia-msg { font-size: .88rem; }
+.inertia-msg:not(:empty) { margin-top: 6px; }
+.inertia-msg .ok { color: #1F7A4A; }
+.inertia-msg .bad { color: #B53A36; }
+.frac { display: inline-flex; flex-direction: column; vertical-align: middle; text-align: center; line-height: 1.25; margin: 0 2px; }
+.frac > span:first-child { border-bottom: 1.5px solid currentColor; padding: 0 4px; }
+.inertia-contrib { border-top: 1px solid var(--line); padding-top: 12px; color: var(--muted); }
+.inertia-contrib b { color: var(--ink); }
+.inertia-actions { display: flex; gap: 10px; flex-wrap: wrap; }
+.inertia-question { font-size: 1.05rem; }
+.inertia-sum, .inertia-result { list-style: none; }
+.inertia-sum li, .inertia-line { display: flex; justify-content: space-between; align-items: center; gap: 4px 12px; flex-wrap: wrap; }
+.inertia-sum li { padding: 6px 0 6px 10px; border-left: 4px solid var(--c); margin-top: 6px; }
+.inertia-result li { margin-top: 10px; }
+.inertia-card .v { font-variant-numeric: tabular-nums; }
+.inertia-bar { display: flex; height: 12px; margin-top: 4px; background: var(--bg); border-radius: 2px; overflow: hidden; }
+.inertia-bar i, .inertia-legend i { background: var(--c); opacity: .45; }
+.inertia-bar i:only-child, .inertia-bar .steiner, .inertia-legend .steiner { opacity: 1; }
+.inertia-legend { font-size: .82rem; color: var(--muted); margin-top: 10px; }
+.inertia-legend i { display: inline-block; width: 12px; height: 12px; border-radius: 2px; vertical-align: -1px; }
+.inertia-legend .steiner { margin-left: 12px; }
+.inertia-total { font-size: 1.1rem; margin-top: 12px; }
+.inertia-verdict { padding: 12px 14px; border-radius: 5px; border: 1.5px solid; line-height: 1.5; font-size: .95rem; }
+.inertia-verdict.ok  { border-color: var(--green); background: #EAF7EF; }
+.inertia-verdict.bad { border-color: var(--red);   background: #FCEAEA; }
+.inertia-slider { display: block; margin: 12px 0; }
+.inertia-slider input { display: block; width: 100%; margin-top: 8px; accent-color: var(--teal); }
 .inertia-choices { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; }
 .inertia-choice {
   display: flex; align-items: center; gap: 10px; padding: 12px 14px; cursor: pointer;
@@ -357,14 +394,6 @@ select {
 }
 
 /* ===== CHEATSHEET ===== */
-.cheatsheet-tab {
-  position: fixed; right: 0; top: 130px; z-index: 80;
-  background: var(--teal); color: #fff; border: none; cursor: pointer;
-  padding: 10px 14px 10px 12px; border-radius: 8px 0 0 8px;
-  font-weight: 700; font-size: .85rem; box-shadow: -2px 2px 8px rgba(0,0,0,.12);
-  writing-mode: vertical-rl; transform: rotate(180deg);
-}
-.cheatsheet-tab:hover { filter: brightness(1.08); }
 .cheatsheet-panel {
   position: fixed; right: 0; top: 80px; bottom: 20px; width: min(420px, 92vw); z-index: 79;
   background: var(--surface); border: 1.5px solid var(--border); border-right: none;
@@ -496,9 +525,6 @@ select {
   .disclaimer { margin: 16px 20px 28px; }
 }
 @media (max-width: 720px) {
-  .inertia-body { flex-direction: column; }
-  .inertia-body .canvas-wrap { flex: 0 0 45vh; }
-  .inertia-side { border-left: none; border-top: 1.5px solid var(--border); }
   .cheatsheet-panel { top: 60px; bottom: 0; width: 100vw; border-radius: 10px 10px 0 0; }
 }
 
@@ -547,3 +573,22 @@ select {
 }
 .fixture-card-actions .btn-tool { flex: 1; }
 .fixture-delete:hover { border-color: #D9534F; color: #D9534F; }
+
+/* Inertia Lab: Knöpfe und Punkte in einer Zeile */
+#inertia-view .topbar-right { flex-direction: row; align-items: center; gap: 10px; }
+@media (max-width: 720px) {
+  #inertia-view .topbar { flex-wrap: wrap; gap: 8px; }
+  #inertia-view .topbar-left { flex: 1 1 100%; }
+  #inertia-view .topbar .btn-back { white-space: nowrap; }
+  #inertia-view .topbar-right { flex: 1 1 100%; }
+  #inertia-view .points-display { margin-left: auto; }
+  .inertia-input { width: 104px; }
+  .cheatsheet-table th, .cheatsheet-table td { padding: 5px 3px; font-size: .7rem; }
+}
+/* Schmal und hochkant: Zeichnung oben, Rechnung darunter */
+@media (max-width: 860px) and (orientation: portrait) {
+  .inertia-body { flex-direction: column; }
+  .inertia-body .canvas-wrap { flex: 0 0 38%; }
+  .inertia-side { flex: 1 1 0; min-height: 0; max-width: none; border-left: none; border-top: 1.5px solid var(--border); padding: 14px 14px 24px; }
+  .inertia-choices { grid-template-columns: 1fr 1fr; }
+}
