@@ -80,6 +80,19 @@ class TestDiagramChallenges(unittest.TestCase):
         self.assertEqual(sum(option.is_correct for option in challenge.options), 1)
         self.assertTrue(all(option.shape.startswith("truss:") for option in challenge.options))
 
+    def test_truss_challenges_are_varied(self) -> None:
+        pictures = set()
+        for level in range(11, 21):
+            for index in range(40):
+                truss = generate_game_challenge(DEFAULT_CONVENTION, level, seed=level * 100_000 + index).truss
+                pictures.add((
+                    tuple((j.x, j.y) for j in truss.joints),
+                    tuple((b.start_id, b.end_id) for b in truss.bars),
+                    tuple(s.joint_id for s in truss.supports),
+                    tuple((ld.joint_id, ld.fx > 0, ld.fx < 0) for ld in truss.loads),
+                ))
+        self.assertGreater(len(pictures), 100)
+
     def test_frame_challenge_can_ask_for_n_q_or_m(self) -> None:
         kinds = {
             generate_frame_challenge(DEFAULT_CONVENTION, seed=seed).diagram_kind

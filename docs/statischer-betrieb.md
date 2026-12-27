@@ -38,6 +38,19 @@ git commit -m "Neue Prüfungsaufgabe"
 git push                               # Actions deployt nach Pages
 ```
 
+Neue Aufgaben immer auf drei Wegen prüfen:
+
+1. **Bild:** `node tools/render_fixtures.js /tmp/bilder ID` rendert das System mit
+   dem echten Spielcode (braucht Playwright). Neben die Vorlage legen und Knoten,
+   Lager, Gelenke, Schweissstellen und Lastrichtung vergleichen.
+2. **Prüfungswert:** in `schnittkraft_trainer/tests/test_exam_fixtures.py` eine
+   gefragte Grösse mit der passenden Antwortoption eintragen.
+3. **Gleichgewicht:** prüft derselbe Test für jedes System automatisch.
+
+Zusatzfelder einer Aufgabe: `releases` (gelenkiges Stabende an einem sonst
+biegesteifen Knoten, z.B. Pendelstütze), `pull` an einer Last (Pfeil beginnt am
+Knoten), `wallSide` (Wandseite eines seitlichen Lagers).
+
 `tools/build_static.py` muss nach **jeder** Änderung an Fixtures, Generatoren
 oder Lösern laufen. Der CI-Job schlägt sonst fehl: er baut die Daten selbst neu
 und vergleicht sie mit den eingecheckten.
@@ -50,8 +63,8 @@ Sonderfälle nach `tests_static/golden.json`; der Node-Test vergleicht die
 JS-Portierung dagegen (Toleranz 1e-9 relativ).
 
 ```bash
-python3 -m unittest discover -s schnittkraft_trainer/tests -t .   # 46 Tests
-node --test tests_static/solver.test.js                           # 84 Tests
+python3 -m unittest discover -s schnittkraft_trainer/tests -t .   # Mechanik, Aufgaben, Prüfungswerte
+node --test tests_static/solver.test.js                           # JS-Löser gegen Python
 python3 tools/check_golden.py                                     # golden.json aktuell?
 ```
 

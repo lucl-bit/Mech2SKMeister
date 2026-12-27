@@ -359,42 +359,68 @@ class FrameChallenge {
     ctx.restore();
   }
 
-  async loadChallenge() {
-    // Generierte Fachwerke sind ideale Fachwerke (nur N sinnvoll) — bei
-    // Q-/M-Filter bleiben wir bei den Prüfungsaufgaben.
-    const genAllowed = this.kindFilter === 'mix' || this.kindFilter === 'N';
-    const useGenerator = genAllowed && (
-      this.sourceFilter === 'random' ||
-      (this.sourceFilter === 'mix' && Math.random() < 0.4)
-    );
-    this.fixture = null;
-    if (useGenerator) {
-      try {
-        const resp = await fetch('/api/generate-truss', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({}),
-        });
-        const data = await resp.json();
-        if (data.ok) this.fixture = data.fixture;
-      } catch (e) { /* Fallback auf Prüfungsaufgaben */ }
+  // ===== Aufgabenauswahl ohne schnelle Wiederholungen =====
+  //
+  // Merkt sich über Sitzungen hinweg, wann welches System zuletzt dran war.
+  // Ungesehene Systeme kommen zuerst; danach die am längsten nicht gezeigten.
+  _loadSeen() {
+    if (!this._seen) {
+      try { this._seen = JSON.parse(localStorage.getItem('mech2.fachwerkSeen')) || {}; }
+      catch (e) { this._seen = {}; }
+      this._seenCounter = Math.max(0, ...Object.values(this._seen).map(v => Number(v) || 0));
     }
-    if (!this.fixture) {
-      const fixes = await this._getFixtures();
-      if (!this._queue || this._queue.length === 0) {
-        this._queue = [...fixes].sort(() => Math.random() - 0.5);
-      }
-      this.fixture = this._queue.pop();
-    }
-    this.fixture = this._canonicalizeFixture(this.fixture);
-    if (this.fixture.generated) {
-      this.kind = 'N';
-    } else if (this.kindFilter && this.kindFilter !== 'mix') {
-      this.kind = this.kindFilter;
+    return this._seen;
+  }
+
+  _markSeen(fixture, kind) {
+    const seen = this._loadSeen();
+    this._seenCounter++;
+    seen[fixture.id] = this._seenCounter;
+    seen[`${fixture.id}|${kind}`] = this._seenCounter;
+    this._recentFamilies = [this._familyOf(fixture), ...(this._recentFamilies || [])].slice(0, 3);
+    try { localStorage.setItem('mech2.fachwerkSeen', JSON.stringify(seen)); }
+    catch (e) { /* privater Modus: dann nur für diese Sitzung */ }
+  }
+
+  // System I/II/III und LF0/LF1 einer Aufgabe sehen ähnlich aus und sollen
+  // nicht direkt aufeinander folgen.
+  _familyOf(fixture) { return fixture.id.replace(/-(system-i+|lf\d)$/, ''); }
+
+  _pickExamFixture(fixes, excluded) {
+    const seen = this._loadSeen();
+    let pool = fixes.filter(f => !excluded.has(f.id));
+    if (!pool.length) pool = fixes;
+    const recent = new Set(this._recentFamilies || []);
+    const fresh = pool.filter(f => !recent.has(this._familyOf(f)));
+    if (fresh.length) pool = fresh;
+    const unseen = pool.filter(f => !seen[f.id]);
+    if (!unseen.length) {
+      pool = [...pool].sort((x, y) => seen[x.id] - seen[y.id]).slice(0, Math.ceil(pool.length / 2));
     } else {
-      const kinds = ['N', 'Q', 'M'];
-      this.kind = kinds[Math.floor(Math.random() * 3)];
+      pool = unseen;
     }
+    return pool[Math.floor(Math.random() * pool.length)];
+  }
+
+  async _fetchGeneratedTruss() {
+    const seen = this._loadSeen();
+    let best = null;
+    // Mehrere Versuche: das am längsten nicht gezeigte Fachwerk gewinnt.
+    for (let i = 0; i < 8; i++) {
+      const resp = await fetch('/api/generate-truss', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ seed: Math.floor(Math.random() * 1e6) }),
+      });
+      const data = await resp.json();
+      if (!data.ok) continue;
+      if (!best || (seen[data.fixture.id] || 0) < (seen[best.id] || 0)) best = data.fixture;
+      if (!seen[best.id]) break;
+    }
+    return best;
+  }
+
+  _resetAnswers() {
     this.answers = {};
     const paraM = this.fixture.parabolicBars?.M || [];
     const paraQ = this.fixture.parabolicBars?.Q || [];
@@ -403,10 +429,61 @@ class FrameChallenge {
       if (paraM.includes(bar.id) || paraQ.includes(bar.id)) ans.mid = 0;
       this.answers[bar.id] = ans;
     }
+  }
+
+  // Beanspruchungen, die in mindestens einem Stab auftreten. Ein Verlauf, der
+  // überall null ist, wäre ohne Zeichnen schon richtig.
+  _nonZeroKinds() {
+    const sol = this._solutionsOf();
+    if (!sol) return ['N', 'Q', 'M'];
+    return ['N', 'Q', 'M'].filter(k =>
+      Object.values(sol[k] || {}).some(v => v !== '0,0') ||
+      Object.values(sol[`${k}_mid`] || {}).some(v => v !== '0'));
+  }
+
+  async loadChallenge() {
+    // Schnelles Klicken: nur der letzte Aufruf darf die Aufgabe setzen.
+    const token = this._loadToken = (this._loadToken || 0) + 1;
+    // Generierte Fachwerke sind ideale Fachwerke (nur N sinnvoll) — bei
+    // Q-/M-Filter bleiben wir bei den Prüfungsaufgaben.
+    const filter = this.kindFilter || 'mix';
+    const genAllowed = filter === 'mix' || filter === 'N';
+    const useGenerator = genAllowed && (
+      this.sourceFilter === 'random' ||
+      (this.sourceFilter === 'mix' && Math.random() < 0.4)
+    );
+    let picked = null;
+    if (useGenerator) {
+      try { picked = await this._fetchGeneratedTruss(); }
+      catch (e) { /* Fallback auf Prüfungsaufgaben */ }
+    }
+    const fixes = picked ? [] : await this._getFixtures();
+    if (token !== this._loadToken) return;
+
+    const excluded = new Set();
+    for (;;) {
+      this.fixture = this._canonicalizeFixture(picked || this._pickExamFixture(fixes, excluded));
+      this._resetAnswers();
+      this._computedSolution = null;
+      this._forces = null;
+      await this._computeSolution();
+      if (token !== this._loadToken) return;
+      if (this.fixture.generated) { this.kind = 'N'; break; }
+      const kinds = this._nonZeroKinds().filter(k => filter === 'mix' || k === filter);
+      if (kinds.length) {
+        const seen = this._loadSeen();
+        const last = k => seen[`${this.fixture.id}|${k}`] || 0;
+        const oldest = Math.min(...kinds.map(last));
+        const pool = kinds.filter(k => last(k) === oldest);
+        this.kind = pool[Math.floor(Math.random() * pool.length)];
+        break;
+      }
+      excluded.add(this.fixture.id);
+      if (excluded.size >= fixes.length) { this.kind = filter === 'mix' ? 'M' : filter; break; }
+    }
+    this._markSeen(this.fixture, this.kind);
     this.results = null;
     this.showSolution = false;
-    this._computedSolution = null;
-    this._forces = null;
     this.showReactions = false;
     this.tutorHighlight = null;
     if (this.cutMode) this.toggleCutMode();
@@ -416,8 +493,6 @@ class FrameChallenge {
       : '';
     this._updateStatus(`Aufgabe ${this.challengeNumber}: Zeichne den ${this.kind}-Verlauf. Ziehe die Endpunkte ◯ senkrecht zur Stabachse.${paraHint}`);
     if (this.tutor) this.tutor.newTask();
-    this.draw();
-    await this._computeSolution();
     this.draw();
   }
 
@@ -485,6 +560,7 @@ class FrameChallenge {
     }));
     const loads = [];
     const distributed_loads = [];
+    const releases = (fix.releases || []).map(r => ({ bar_id: r.bar, joint_id: r.node }));
     for (const ld of (fix.loads || [])) {
       if (ld.kind === 'point') {
         loads.push({ joint_id: ld.node, fx: Number(ld.fx) || 0, fy: Number(ld.fy) || 0 });
@@ -535,7 +611,7 @@ class FrameChallenge {
         const resp = await fetch('/api/solve-frame', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ joints, bars, supports, loads, welds: fix.welds || [], distributed_loads }),
+          body: JSON.stringify({ joints, bars, supports, loads, welds: fix.welds || [], distributed_loads, releases }),
         });
         result = await resp.json();
         if (!result.ok) return;
@@ -704,20 +780,31 @@ class FrameChallenge {
 
   _layout() {
     const w = this._cssW, h = this._cssH;
-    const bb = this.fixture.bbox;
+    // Ausdehnung aus den Knoten statt aus fixture.bbox: die gespeicherten
+    // Boxen enthalten teils Leerraum, das System sass dann klein und schief.
+    const pts = Object.values(this.fixture.nodes);
+    const minX = Math.min(...pts.map(n => n.x)), minY = Math.min(...pts.map(n => n.y));
+    const bb = {
+      w: Math.max(...pts.map(n => n.x)) - minX,
+      h: Math.max(...pts.map(n => n.y)) - minY,
+    };
     // Keep the structure clear of the two-line header.  Point-load arrows
     // extend about 60 px beyond a node and support symbols about 45 px; the
     // old 80 px top margin clipped loads on the upper nodes of exam figures.
-    const marginL = 105, marginR = 75, marginT = 140, marginB = 95;
+    // Breite Ansicht: links Platz fürs Koordinatensystem, rechts für den Tutor.
+    const wide = w >= 700;
+    const marginL = wide ? 160 : 105, marginR = wide ? 110 : 75, marginT = 150, marginB = 95;
     const availW = w - marginL - marginR;
     const availH = h - marginT - marginB;
-    const sx = availW / bb.w, sy = availH / bb.h;
-    this.scale = Math.min(sx, sy);
+    this.scale = Math.min(availW / (bb.w || 1), availH / (bb.h || 1));
     const drawW = bb.w * this.scale, drawH = bb.h * this.scale;
     this.origin = [marginL + (availW - drawW) / 2, marginT + (availH - drawH) / 2];
     this.pixelNodes = {};
     for (const [id, n] of Object.entries(this.fixture.nodes)) {
-      this.pixelNodes[id] = [this.origin[0] + n.x * this.scale, this.origin[1] + n.y * this.scale];
+      this.pixelNodes[id] = [
+        this.origin[0] + (n.x - minX) * this.scale,
+        this.origin[1] + (n.y - minY) * this.scale,
+      ];
     }
   }
 
@@ -734,16 +821,16 @@ class FrameChallenge {
     return { s, e, ux, uy, nx, ny, len };
   }
 
+  // Die Griffe sitzen etwas vom Knoten entfernt auf dem Stab: so bleibt
+  // sichtbar, ob der Knoten Gelenk oder Schweissstelle ist, und Griffe
+  // benachbarter Stäbe liegen nicht übereinander.
   _handlePos(barId, which) {
-    const { s, e, nx, ny } = this._barAxes(barId);
+    const { s, e, ux, uy, nx, ny, len } = this._barAxes(barId);
     const a = this.answers[barId];
-    if (which === 'mid') {
-      const mid = [(s[0] + e[0]) / 2, (s[1] + e[1]) / 2];
-      const val = a.mid || 0;
-      return [mid[0] + nx * val * LEVEL_STEP, mid[1] + ny * val * LEVEL_STEP];
-    }
-    const val = which === 'start' ? a.start : a.end;
-    const base = which === 'start' ? s : e;
+    const inset = Math.min(26, len * 0.3);
+    const [base, val] = which === 'mid' ? [[(s[0] + e[0]) / 2, (s[1] + e[1]) / 2], a.mid || 0]
+      : which === 'start' ? [[s[0] + ux * inset, s[1] + uy * inset], a.start]
+        : [[e[0] - ux * inset, e[1] - uy * inset], a.end];
     return [base[0] + nx * val * LEVEL_STEP, base[1] + ny * val * LEVEL_STEP];
   }
 
@@ -927,13 +1014,79 @@ class FrameChallenge {
     return out;
   }
 
+  // Richtung vom Knoten zum Lagersymbol. Bei seitlichen Lagern steht die Wand
+  // gegenüber der Struktur; läuft diese senkrecht weg, links, ausser die
+  // Aufgabe gibt mit wallSide die Seite der Vorlage vor.
+  _supportDir(id, nodes = this.pixelNodes) {
+    const type = (this.fixture.supports || {})[id];
+    if (!type) return null;
+    const [x, y] = nodes[id];
+    const nb = this._neighborsOf(id, nodes);
+    if (type === 'fixed') {
+      const angle = DrawUtils.fixedAngle(x, y, nb);
+      return [-Math.cos(angle), -Math.sin(angle)];
+    }
+    if (type === 'pin_wall' || type === 'roller_x') {
+      const side = (this.fixture.wallSide || {})[id];
+      if (side) return [side === 'right' ? 1 : -1, 0];
+      const away = DrawUtils.awayVec(x, y, nb) || [-1, 0];
+      return [away[0] > 0.1 ? 1 : -1, 0];
+    }
+    return [0, DrawUtils.supportSide(x, y, nb)];
+  }
+
+  // Beschriftung in die freieste von acht Richtungen setzen: weg von Stäben,
+  // Lagersymbol und Kraftpfeil.
+  _nodeLabelOffset(id, nodes, dist) {
+    const [x, y] = nodes[id];
+    const blocked = this._neighborsOf(id, nodes).map(([ox, oy]) => {
+      const len = Math.hypot(ox - x, oy - y) || 1;
+      return [(ox - x) / len, (oy - y) / len];
+    });
+    const sup = this._supportDir(id, nodes);
+    if (sup) blocked.push(sup);
+    for (const ld of (this.fixture.loads || [])) {
+      if (ld.kind === 'point' && ld.node === id) {
+        const len = Math.hypot(ld.fx || 0, ld.fy || 0) || 1;
+        const sign = ld.pull ? 1 : -1;
+        blocked.push([sign * (ld.fx || 0) / len, sign * (ld.fy || 0) / len]);
+      } else if (ld.kind === 'moment' && ld.node === id) {
+        blocked.push([0, -1]);
+      } else if (ld.kind === 'distributed') {
+        const bar = this.fixture.bars.find(b => b.id === ld.bar);
+        if (!bar || (bar.from !== id && bar.to !== id)) continue;
+        const s = nodes[bar.from], e = nodes[bar.to];
+        const len = Math.hypot(e[0] - s[0], e[1] - s[1]) || 1;
+        blocked.push([(e[1] - s[1]) / len, -(e[0] - s[0]) / len]);
+      }
+    }
+    let best = null;
+    for (let i = 0; i < 8; i++) {
+      const a = -Math.PI / 2 + i * Math.PI / 4;
+      const d = [Math.cos(a), Math.sin(a)];
+      const closest = Math.max(-1, ...blocked.map(b => b[0] * d[0] + b[1] * d[1]));
+      if (!best || closest < best.closest - 1e-6) best = { d, closest };
+    }
+    return [best.d[0] * dist, best.d[1] * dist + 4];
+  }
+
   _drawJoints(nodes = this.pixelNodes) {
     const ctx = this.ctx;
     const welds = new Set(this.fixture.welds || []);
     const supported = new Set(Object.keys(this.fixture.supports || {}));
     for (const [id, [px, py]] of Object.entries(nodes)) {
-      // Skip joint marker on supported nodes: the support symbol IS the connection
-      if (!supported.has(id)) {
+      if (supported.has(id)) {
+        // Gelenklager: Gelenkkreis am Knoten; läuft der Balken biegesteif
+        // durch, sitzt das Gelenk darunter zwischen Balken und Lager.
+        if (this.fixture.supports[id] !== 'fixed') {
+          const dir = this._supportDir(id, nodes);
+          const off = welds.has(id) ? 7 : 0;
+          ctx.fillStyle = FC.paper; ctx.strokeStyle = FC.beam; ctx.lineWidth = 2;
+          ctx.beginPath();
+          ctx.arc(px + dir[0] * off, py + dir[1] * off, 5, 0, Math.PI * 2);
+          ctx.fill(); ctx.stroke();
+        }
+      } else {
         if (welds.has(id)) {
           ctx.fillStyle = FC.beam; ctx.strokeStyle = FC.beam; ctx.lineWidth = 2;
           ctx.beginPath(); ctx.rect(px - 6, py - 6, 12, 12); ctx.fill(); ctx.stroke();
@@ -942,8 +1095,21 @@ class FrameChallenge {
           ctx.beginPath(); ctx.arc(px, py, 6, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
         }
       }
+      // Gelenkig angeschlossene Stabenden am durchgehenden Balken: Gelenkkreis
+      // auf dem Stab, knapp neben dem Knoten.
+      for (const rel of (this.fixture.releases || [])) {
+        if (rel.node !== id) continue;
+        const bar = this.fixture.bars.find(b => b.id === rel.bar);
+        if (!bar) continue;
+        const other = nodes[bar.from === id ? bar.to : bar.from];
+        const rl = Math.hypot(other[0] - px, other[1] - py) || 1;
+        ctx.fillStyle = FC.paper; ctx.strokeStyle = FC.beam; ctx.lineWidth = 2.5;
+        ctx.beginPath();
+        ctx.arc(px + (other[0] - px) / rl * 9, py + (other[1] - py) / rl * 9, 6, 0, Math.PI * 2);
+        ctx.fill(); ctx.stroke();
+      }
       // Label auf der stabfreien Seite, damit kein Stab es überdeckt
-      const [ox, oy] = DrawUtils.labelOffset(px, py, this._neighborsOf(id, nodes), supported.has(id), 18);
+      const [ox, oy] = this._nodeLabelOffset(id, nodes, 20);
       ctx.fillStyle = FC.text; ctx.font = 'bold 12px Helvetica'; ctx.textAlign = 'center';
       ctx.fillText(id, px + ox, py + oy); ctx.textAlign = 'left';
     }
@@ -962,10 +1128,8 @@ class FrameChallenge {
       } else {
         const opts = { stroke: FC.beam, fill: '#F0F4FA', scale: 0.9 };
         if (type === 'pin_wall' || type === 'roller_x') {
-          // Horizontal reaction: rollers bear against a vertical wall.  Put
-          // the wall on the side opposite the connected structure.
-          const away = DrawUtils.awayVec(x, y, nb) || [-1, 0];
-          opts.angle = away[0] < 0 ? Math.PI / 2 : -Math.PI / 2;
+          // Horizontal reaction: rollers bear against a vertical wall.
+          opts.angle = this._supportDir(id, nodes)[0] < 0 ? Math.PI / 2 : -Math.PI / 2;
           if (type === 'pin_wall') DrawUtils.drawPin(ctx, x, y, 1, opts);
           else DrawUtils.drawRoller(ctx, x, y, 1, opts);
         } else {
@@ -1004,14 +1168,25 @@ class FrameChallenge {
         const dx = load.fx || 0, dy = load.fy || 0;
         const len = Math.hypot(dx, dy);
         const ux = dx / len, uy = dy / len;
-        const sx = x - ux * 56, sy = y - uy * 56;
+        // Wie in der Vorlage: drückende Lasten enden am Knoten, ziehende
+        // (load.pull) beginnen dort.
+        const off = load.pull ? 8 : -56;
+        const sx = x + ux * off, sy = y + uy * off;
+        const tx = sx + ux * 46, ty = sy + uy * 46;
         // Heller Halo trennt den Pfeil auch dann vom System, wenn beides kollinear ist.
         ctx.strokeStyle = FC.paper; ctx.fillStyle = FC.paper; ctx.lineWidth = 7;
-        this._arrow(sx, sy, x - ux * 10, y - uy * 10);
+        this._arrow(sx, sy, tx, ty);
         ctx.strokeStyle = FC.load; ctx.fillStyle = FC.load; ctx.lineWidth = 3.5;
-        this._arrow(sx, sy, x - ux * 10, y - uy * 10);
+        this._arrow(sx, sy, tx, ty);
         ctx.font = 'bold 13px Helvetica';
-        ctx.fillText(load.label || 'F', sx + (ux > 0 ? -36 : 8), sy + (uy > 0 ? -8 : 14));
+        if (load.pull) {
+          // Beschriftung vor der Pfeilspitze, ausserhalb des Systems
+          ctx.textAlign = 'center';
+          ctx.fillText(load.label || 'F', tx + ux * 17, ty + uy * 14 + 5);
+          ctx.textAlign = 'left';
+        } else {
+          ctx.fillText(load.label || 'F', sx + (ux > 0 ? -36 : 8), sy + (uy > 0 ? -8 : 14));
+        }
       } else if (load.kind === 'moment') {
         const [x, y] = nodes[load.node];
         const clockwise = Number(load.mz) > 0;

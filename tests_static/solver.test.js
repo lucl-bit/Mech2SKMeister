@@ -64,7 +64,7 @@ for (const testCase of golden.cases) {
       result = solveTruss({ joints: p.joints, bars: p.bars, loads: p.loads, supports: p.supports });
       compareFlat(result.bar_forces, testCase.expected.bar_forces, 'bar_forces');
     } else {
-      result = solveFrame(p.joints, p.bars, p.supports, p.loads, new Set(p.welds), p.distributed_loads);
+      result = solveFrame(p.joints, p.bars, p.supports, p.loads, new Set(p.welds), p.distributed_loads, p.releases);
       compareNested(result.bar_forces, testCase.expected.bar_forces, 'bar_forces');
     }
     compareFlat(result.reactions, testCase.expected.reactions, 'reactions');

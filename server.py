@@ -115,7 +115,7 @@ def solve_truss_route():
         return jsonify({"ok": False, "error": str(exc)})
 
 
-def _solve_frame_builder(joints, bars, supports_list, loads, welds_set, distributed_loads=None):
+def _solve_frame_builder(joints, bars, supports_list, loads, welds_set, distributed_loads=None, releases=None):
     """
     Solves a 2D frame (beam-column elements) with support for internal hinges
     via per-element rotation DOFs at non-welded nodes.
@@ -126,6 +126,8 @@ def _solve_frame_builder(joints, bars, supports_list, loads, welds_set, distribu
     global y, roller_x constrains global x.
     loads:  list of {joint_id, fx, fy}
     welds_set: set of joint_ids that are rigidly welded (shared rotation)
+    releases: list of {bar_id, joint_id}; hinged bar ends at an otherwise welded
+    joint (e.g. a pendulum strut attached to a continuous beam)
 
     Returns (bar_forces_dict, reactions_dict)
       bar_forces_dict: {bar_id: {N_start, Q_start, M_start, N_end, Q_end, M_end}}
@@ -161,11 +163,12 @@ def _solve_frame_builder(joints, bars, supports_list, loads, welds_set, distribu
             jrot_dof[jid] = next_dof
             next_dof += 1
 
+    released = {(r["bar_id"], r["joint_id"]) for r in (releases or [])}
     for b in bars:
         bid = b["bar_id"]
-        if b["start_id"] not in jrot_dof:
+        if b["start_id"] not in jrot_dof or (bid, b["start_id"]) in released:
             brot_start[bid] = next_dof; next_dof += 1
-        if b["end_id"]   not in jrot_dof:
+        if b["end_id"] not in jrot_dof or (bid, b["end_id"]) in released:
             brot_end[bid]   = next_dof; next_dof += 1
 
     n_dof = next_dof
@@ -203,8 +206,8 @@ def _solve_frame_builder(joints, bars, supports_list, loads, welds_set, distribu
         k_glob = T.T @ k_loc @ T
 
         sid, eid = b["start_id"], b["end_id"]
-        th1 = jrot_dof.get(sid, brot_start.get(bid))
-        th2 = jrot_dof.get(eid, brot_end.get(bid))
+        th1 = brot_start.get(bid, jrot_dof.get(sid))
+        th2 = brot_end.get(bid, jrot_dof.get(eid))
         dofs = [ux_dof[sid], uy_dof[sid], th1, ux_dof[eid], uy_dof[eid], th2]
 
         for a, da in enumerate(dofs):
@@ -310,7 +313,8 @@ def solve_frame_route():
     distributed_loads = data.get("distributed_loads", [])
 
     try:
-        bar_forces, reactions = _solve_frame_builder(joints, bars, supports, loads, welds, distributed_loads)
+        bar_forces, reactions = _solve_frame_builder(joints, bars, supports, loads, welds, distributed_loads,
+                                                     data.get("releases"))
         return jsonify({"ok": True, "bar_forces": {str(k): v for k, v in bar_forces.items()}, "reactions": reactions})
     except Exception as exc:
         return jsonify({"ok": False, "error": str(exc)})
