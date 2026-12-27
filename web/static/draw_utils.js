@@ -7,6 +7,7 @@
 // Reaktionsrichtung des Solvers, nicht die "freie Seite" der Struktur.
 //   - pin: Solver fixiert x+y; roller_y fixiert y (Boden/Decke), roller_x
 //     fixiert x (seitliche Wand).
+//   - pin_wall: wie pin, aber an einer seitlichen Wand.
 //   - fixed: Einspannung nimmt alles auf → Wand rechtwinklig zum
 //     austretenden Stab (exakt bei einem Stab, sonst Mittelrichtung).
 window.DrawUtils = {
@@ -31,71 +32,82 @@ window.DrawUtils = {
     return (away && away[1] < -0.3) ? -1 : 1;
   },
 
-  // Festlager: Dreieck + Grundstrich, Boden- oder Deckenlage.
-  drawPin(ctx, x, y, side, opts = {}) {
-    const c = window.THEME;
-    const stroke = opts.stroke || c.beam, fill = opts.fill || '#F0F4FA';
+  // Einheitsrichtung vom Knoten zum Lagersymbol (zum Boden bzw. zur Wand).
+  // Bei seitlichen Lagern steht die Wand gegenüber der Struktur; läuft diese
+  // senkrecht weg, links, ausser `wallSide` gibt die Seite der Vorlage vor.
+  supportDir(type, x, y, neighbors, wallSide) {
+    if (type === 'fixed') {
+      const angle = this.fixedAngle(x, y, neighbors);
+      return [-Math.cos(angle), -Math.sin(angle)];
+    }
+    if (type === 'pin_wall' || type === 'roller_x') {
+      if (wallSide) return [wallSide === 'right' ? 1 : -1, 0];
+      const away = this.awayVec(x, y, neighbors);
+      return [away && away[0] > 0.1 ? 1 : -1, 0];
+    }
+    return [0, this.supportSide(x, y, neighbors)];
+  },
+
+  // Einziger Ort, an dem Lagersymbole gezeichnet werden. Form wie in den
+  // Prüfungen, `type` wie in den Aufgabendaten:
+  //   pin, pin_wall               Dreieck direkt auf schraffiertem Boden
+  //   roller, roller_y, roller_x  Dreieck auf zwei Rollen, die Dreieck und
+  //                               Boden genau berühren
+  //   fixed                       schraffierte Wand quer zum Stab, der Stab
+  //                               endet an ihr
+  // opts: neighbors, wallSide, scale, stroke, fill,
+  //       hinge  Radius des Gelenkkreises (0 = keiner),
+  //       offset Abstand Knoten–Gelenk, wenn der Balken biegesteif durchläuft.
+  drawSupport(ctx, x, y, type, opts = {}) {
     const s = opts.scale || 1;
+    const [dx, dy] = this.supportDir(type, x, y, opts.neighbors || [], opts.wallSide);
+    const line = Math.max(1.2, 2 * s), thin = Math.max(1, 1.5 * s);
     ctx.save();
     ctx.translate(x, y);
-    ctx.rotate(opts.angle || 0);
-    ctx.scale(1, side);
-    ctx.strokeStyle = stroke; ctx.fillStyle = fill; ctx.lineWidth = opts.lineWidth || 2;
+    // Lokal zeigt +y vom Knoten zum Boden bzw. zur Wand.
+    ctx.rotate(Math.atan2(dy, dx) - Math.PI / 2);
+    ctx.strokeStyle = opts.stroke || window.THEME.beam;
+    ctx.fillStyle = opts.fill || '#F0F4FA';
+    ctx.lineCap = 'butt'; ctx.lineJoin = 'round';
+
+    if (type === 'fixed') {
+      this._hatchedGround(ctx, 0, 28 * s, s, 1.8 * line, thin);
+      ctx.restore();
+      return;
+    }
+
+    ctx.translate(0, opts.offset || 0);
+    const isRoller = type.startsWith('roller');
+    const ground = 32 * s, r = 4 * s;
+    const base = isRoller ? ground - 2 * r : ground;
+    ctx.lineWidth = line;
     ctx.beginPath();
-    ctx.moveTo(0, 8 * s); ctx.lineTo(-15 * s, 34 * s); ctx.lineTo(15 * s, 34 * s);
+    ctx.moveTo(0, 0); ctx.lineTo(-14 * s, base); ctx.lineTo(14 * s, base);
     ctx.closePath(); ctx.fill(); ctx.stroke();
-    ctx.beginPath(); ctx.moveTo(-22 * s, 37 * s); ctx.lineTo(22 * s, 37 * s); ctx.stroke();
-    ctx.lineWidth = 1.5;
-    for (let i = -18; i <= 18; i += 6) {
-      ctx.beginPath();
-      ctx.moveTo(i * s, 37 * s); ctx.lineTo((i - 4) * s, 44 * s);
-      ctx.stroke();
+    if (isRoller) {
+      ctx.lineWidth = thin;
+      for (const cx of [-8 * s, 8 * s]) {
+        ctx.beginPath(); ctx.arc(cx, base + r, r, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+      }
+    }
+    this._hatchedGround(ctx, ground, 21 * s, s, line, thin);
+    if (opts.hinge) {
+      ctx.fillStyle = window.THEME.paper; ctx.lineWidth = line;
+      ctx.beginPath(); ctx.arc(0, 0, opts.hinge, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
     }
     ctx.restore();
   },
 
-  // Loslager: wie Festlager, aber Rollen zwischen Dreieck und Grundstrich.
-  drawRoller(ctx, x, y, side, opts = {}) {
-    const c = window.THEME;
-    const stroke = opts.stroke || c.beam, fill = opts.fill || '#F0F4FA';
-    const s = opts.scale || 1;
-    ctx.save();
-    ctx.translate(x, y);
-    ctx.rotate(opts.angle || 0);
-    ctx.scale(1, side);
-    ctx.strokeStyle = stroke; ctx.fillStyle = fill; ctx.lineWidth = opts.lineWidth || 2;
-    ctx.beginPath();
-    ctx.moveTo(0, 8 * s); ctx.lineTo(-15 * s, 30 * s); ctx.lineTo(15 * s, 30 * s);
-    ctx.closePath(); ctx.fill(); ctx.stroke();
-    ctx.lineWidth = 1.5;
-    ctx.beginPath(); ctx.arc(-8 * s, 35 * s, 4 * s, 0, Math.PI * 2); ctx.stroke();
-    ctx.beginPath(); ctx.arc(8 * s, 35 * s, 4 * s, 0, Math.PI * 2); ctx.stroke();
-    ctx.lineWidth = opts.lineWidth || 2;
-    ctx.beginPath(); ctx.moveTo(-22 * s, 40 * s); ctx.lineTo(22 * s, 40 * s); ctx.stroke();
-    ctx.restore();
-  },
-
-  // Einspannung: Wand rechtwinklig zum austretenden Stab.
-  // `angle` = Richtung, in die der Stab den Knoten verlässt (Radiant).
-  drawFixed(ctx, x, y, angle, opts = {}) {
-    const c = window.THEME;
-    const stroke = opts.stroke || c.beam;
-    const s = opts.scale || 1;
-    ctx.save();
-    ctx.translate(x, y);
-    // Kanonisch: Stab tritt nach +x aus, Wand vertikal links vom Knoten.
-    ctx.rotate(angle);
-    ctx.strokeStyle = stroke;
-    ctx.lineWidth = opts.lineWidth || 4;
-    ctx.beginPath(); ctx.moveTo(-16 * s, -38 * s); ctx.lineTo(-16 * s, 38 * s); ctx.stroke();
-    ctx.beginPath(); ctx.moveTo(-16 * s, 0); ctx.lineTo(8 * s, 0); ctx.stroke();
-    ctx.lineWidth = 1.5;
-    for (let off = -36; off <= 40; off += 10) {
-      ctx.beginPath();
-      ctx.moveTo(-30 * s, (off + 8) * s); ctx.lineTo(-16 * s, off * s);
-      ctx.stroke();
+  // Bodenlinie auf Höhe y mit Schraffur auf der abgewandten Seite.
+  _hatchedGround(ctx, y, half, s, line, thin) {
+    ctx.lineWidth = line;
+    ctx.beginPath(); ctx.moveTo(-half, y); ctx.lineTo(half, y); ctx.stroke();
+    ctx.lineWidth = thin;
+    const n = Math.round(2 * half / (7 * s));
+    for (let i = 1; i <= n; i++) {
+      const hx = -half + (2 * half * i) / n;
+      ctx.beginPath(); ctx.moveTo(hx, y); ctx.lineTo(hx - 7 * s, y + 7 * s); ctx.stroke();
     }
-    ctx.restore();
   },
 
   // Austrittswinkel des Stabwerks für die Einspannung: exakt bei genau einem
@@ -122,12 +134,17 @@ window.DrawUtils = {
     return dy >= 0;
   },
 
-  // Label-Platzierung auf der stabfreien Seite; bei Lagern senkrecht
-  // ausweichen, damit das Symbol nicht überdeckt wird.
-  labelOffset(x, y, neighbors, isSupported, dist = 17) {
-    let away = this.awayVec(x, y, neighbors) || [0, -1];
-    if (isSupported) away = [-away[1], away[0]];
-    return [away[0] * dist, away[1] * dist + 3];
+  // Freieste von acht Richtungen für eine Knotenbeschriftung. `blocked` sind
+  // Einheitsvektoren zu Stäben, Lagersymbol und Kräften.
+  freeDirection(blocked) {
+    let best = null;
+    for (let i = 0; i < 8; i++) {
+      const a = -Math.PI / 2 + i * Math.PI / 4;
+      const d = [Math.cos(a), Math.sin(a)];
+      const closest = Math.max(-1, ...blocked.map(b => b[0] * d[0] + b[1] * d[1]));
+      if (!best || closest < best.closest - 1e-6) best = { d, closest };
+    }
+    return best.d;
   },
 
   _arrowOn(ctx, x1, y1, x2, y2, head = 9) {

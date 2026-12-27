@@ -465,11 +465,14 @@ class StatikTutor {
     ctx.fillStyle = c.paper; ctx.fillRect(0, 0, w, h);
 
     // Fixture klein layouten
-    const bb = fix.bbox;
-    const m = 34;
-    const s = Math.min((w - 2 * m) / bb.w, (h - 2 * m) / bb.h);
-    const ox = (w - bb.w * s) / 2, oy = (h - bb.h * s) / 2;
-    const P = id => [ox + fix.nodes[id].x * s, oy + fix.nodes[id].y * s];
+    const xs = Object.values(fix.nodes).map(n => n.x), ys = Object.values(fix.nodes).map(n => n.y);
+    const minX = Math.min(...xs), minY = Math.min(...ys);
+    const spanX = Math.max(...xs) - minX, spanY = Math.max(...ys) - minY;
+    const m = 40; // Platz für Lagersymbole und Beschriftung
+    const s = Math.min((w - 2 * m) / Math.max(spanX, 0.5), (h - 2 * m) / Math.max(spanY, 0.5));
+    const ox = (w - spanX * s) / 2, oy = (h - spanY * s) / 2;
+    const P = id => [ox + (fix.nodes[id].x - minX) * s, oy + (fix.nodes[id].y - minY) * s];
+    const pos = Object.fromEntries(Object.keys(fix.nodes).map(id => [id, P(id)]));
 
     const hiBars = new Set(step.bars || []);
     for (const b of fix.bars) {
@@ -480,6 +483,11 @@ class StatikTutor {
       ctx.beginPath(); ctx.moveTo(p1[0], p1[1]); ctx.lineTo(p2[0], p2[1]); ctx.stroke();
       ctx.globalAlpha = 1;
     }
+    for (const [id, type] of Object.entries(fix.supports || {})) {
+      DrawUtils.drawSupport(ctx, pos[id][0], pos[id][1], type, {
+        neighbors: fc._neighborsOf(id, pos), wallSide: (fix.wallSide || {})[id], scale: 0.7,
+      });
+    }
     const hiNodes = new Set(step.highlight || []);
     for (const id of Object.keys(fix.nodes)) {
       const [px, py] = P(id);
@@ -489,7 +497,8 @@ class StatikTutor {
       ctx.lineWidth = 2;
       ctx.beginPath(); ctx.arc(px, py, hot ? 8 : 5, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
       ctx.fillStyle = c.text; ctx.font = 'bold 11px Helvetica'; ctx.textAlign = 'center';
-      ctx.fillText(id, px, py - 12); ctx.textAlign = 'left';
+      const [lx, ly] = fc._nodeLabelOffset(id, pos, 17);
+      ctx.fillText(id, px + lx, py + ly); ctx.textAlign = 'left';
     }
   }
 }
