@@ -1,8 +1,8 @@
 import unittest
 from pathlib import Path
 
-from schnittkraft_trainer.game.console_game import expected_answers, load_convention
-from schnittkraft_trainer.game.tasks import load_task, save_task
+from schnittkraft_trainer.game.tasks import expected_answers, load_task, save_task
+from schnittkraft_trainer.mechanics.sign_convention import load_convention
 
 
 PACKAGE_ROOT = Path(__file__).resolve().parents[1]

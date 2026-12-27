@@ -1,7 +1,9 @@
 from __future__ import annotations
 
+import json
 from dataclasses import dataclass
 from enum import Enum
+from pathlib import Path
 
 
 class AxialPositive(str, Enum):
@@ -69,6 +71,11 @@ class SignConvention:
             ),
             moment_positive=MomentPositive(str(data.get("moment_positive", "sagging"))),
         )
+
+
+def load_convention(path: Path) -> SignConvention:
+    with path.open("r", encoding="utf-8") as file:
+        return SignConvention.from_dict(json.load(file))
 
 
 DEFAULT_CONVENTION = SignConvention(name="Default: tension/up/sagging")

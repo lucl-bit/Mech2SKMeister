@@ -29,6 +29,9 @@
       cache.set(name, originalFetch(dataUrl(name)).then((resp) => {
         if (!resp.ok) throw new Error(`${name}: HTTP ${resp.status}`);
         return resp.json();
+      }).catch((err) => {
+        cache.delete(name); // Fehler nicht merken, der nächste Aufruf versucht es neu
+        throw err;
       }));
     }
     return cache.get(name);

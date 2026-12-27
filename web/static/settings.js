@@ -57,10 +57,10 @@ const Settings = {
     try {
       const data = await (await fetch('/api/fixtures')).json();
       if (data.ok && Array.isArray(data.fixtures)) fixtures = data.fixtures;
-    } catch (e) { /* Server-Store fehlt */ }
+    } catch (e) { /* Meldung unten */ }
     if (!fixtures) {
-      fixtures = window.FRAME_FIXTURES || [];
-      info.textContent = 'Server-Datenbank fehlt — zeige eingebaute Fixtures. Speichern legt die Datenbank an.';
+      fixtures = [];
+      info.textContent = 'Datenbank konnte nicht geladen werden. Bitte Seite neu laden.';
     } else {
       info.textContent = `${fixtures.length} Fachwerke in der Datenbank.`;
     }

@@ -66,9 +66,10 @@ JS-Portierung dagegen (Toleranz 1e-9 relativ).
 python3 -m unittest discover -s schnittkraft_trainer/tests -t .   # Mechanik, Aufgaben, Prüfungswerte
 node --test tests_static/solver.test.js                           # JS-Löser gegen Python
 python3 tools/check_golden.py                                     # golden.json aktuell?
+node tests_static/inertia_verify.js                               # Inertia Lab
 ```
 
-Alles drei läuft auch im CI, vor jedem Deploy.
+Alles läuft auch im CI, vor jedem Deploy.
 
 `golden.json` wird mit Toleranz geprüft, nicht bit-exakt: numpy nutzt je
 Plattform ein anderes BLAS (Apple Accelerate auf dem Mac, OpenBLAS auf den
@@ -78,8 +79,8 @@ und werden bit-genau verglichen.
 
 ## Grenzen
 
-- **Kein Speichern auf dem Server.** Auf Render war das ebenfalls flüchtig: Bei
-  jedem Spin-down verschwanden Änderungen an der Fixture-Datenbank.
+- **Kein Speichern auf dem Server.** Änderungen an der Fixture-Datenbank laufen
+  über den lokalen Server und einen Commit.
 - **Das Passwort im Einstellungen-Tab schützt nichts mehr.** Auf einer statischen
   Seite ist jeder Code öffentlich. Der Tab bleibt zum Ansehen offen,
   Schreibzugriffe lehnen ab. `SETTINGS_PASSWORD` gilt weiter für den lokalen

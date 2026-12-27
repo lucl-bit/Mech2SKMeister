@@ -24,7 +24,7 @@ sys.path.insert(0, str(REPO_ROOT))
 
 from server import _solve_frame_builder  # noqa: E402
 
-from schnittkraft_trainer.game.console_game import load_convention  # noqa: E402
+from schnittkraft_trainer.mechanics.sign_convention import load_convention  # noqa: E402
 from schnittkraft_trainer.game.diagram_challenges import _correct_shape  # noqa: E402
 from schnittkraft_trainer.mechanics.truss_solver import (  # noqa: E402
     JointLoad,

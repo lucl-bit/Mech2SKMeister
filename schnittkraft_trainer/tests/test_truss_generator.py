@@ -32,7 +32,7 @@ class TestTrussGenerator(unittest.TestCase):
     def test_hundred_seeds_produce_valid_solvable_fixtures(self) -> None:
         for seed in range(100):
             fixture = generate_truss_fixture(seed)
-            # Pflichtfelder für den Zeichnen-Modus (frame_fixtures-Format)
+            # Pflichtfelder für den Zeichnen-Modus (Format von exam_fixtures.json)
             for key in ("id", "title", "bbox", "nodes", "bars", "supports", "loads"):
                 self.assertIn(key, fixture, f"Seed {seed}: {key} fehlt")
             self.assertGreaterEqual(len(fixture["nodes"]), 3)
