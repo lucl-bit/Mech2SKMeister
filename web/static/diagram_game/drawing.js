@@ -1,301 +1,332 @@
 'use strict';
 
-// The Basics und Speed Run: Aufgabenstellung zeichnen (Balken, Fachwerk, Rahmen).
+// The Basics und Speed Run: Aufgabenstellung im Stil der Prüfungsblätter
+// zeichnen (Frage, System mit Lagern, Kräften und Bemassung).
+
+const EXAM = {
+  paper: '#FFFFFF',
+  ink: '#111111',
+  hatch: '#7A7A7A',
+  serif: '"Times New Roman", Times, "Liberation Serif", serif',
+  sans: 'Calibri, Carlito, "Segoe UI", Helvetica, Arial, sans-serif',
+};
+
+// Formelzeichen und Fragetext pro Verlauf. `sub` ist der Index.
+const DIAGRAM_KINDS = {
+  N: { sym: 'N', sub: '', name: 'der Normalkraft' },
+  Q: { sym: 'Q', sub: '', name: 'der Querkraft' },
+  M: { sym: 'M', sub: 'z', name: 'des Biegemoments' },
+};
 
 Object.assign(DiagramGame.prototype, {
-  // ===== MAIN DRAWING (unchanged from original) =====
-
   draw() {
     const w = this._cssW || this.canvas.width, h = this._cssH || this.canvas.height;
     const ctx = this.ctx;
-    ctx.clearRect(0, 0, w, h);
-    this._drawGrid(w, h);
-    this._drawCoordSystem(44, h - 130);
+    ctx.fillStyle = EXAM.paper; ctx.fillRect(0, 0, w, h);
     if (!this.challenge) return;
-    this._drawHeader(w);
-    if (this.challenge.challenge_type === 'beam') this._drawBeam(w, 118);
-    else if (this.challenge.challenge_type === 'truss') this._drawTrussSystem(w, 122);
-    else if (this.challenge.challenge_type === 'frame') this._drawFrameSystem(w, 122);
-    this._drawOptions(w, h);
-  },
-
-  _drawGrid(w, h) {
-    const ctx = this.ctx, minor = 24, major = 96;
-    ctx.lineWidth = 1;
-    for (let x = 0; x <= w + minor; x += minor) {
-      ctx.strokeStyle = (x % major === 0) ? C.gridMajor : C.gridMinor;
-      ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, h); ctx.stroke();
-    }
-    for (let y = 0; y <= h + minor; y += minor) {
-      ctx.strokeStyle = (y % major === 0) ? C.gridMajor : C.gridMinor;
-      ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(w, y); ctx.stroke();
-    }
-  },
-
-  _drawCoordSystem(x, y) {
-    const ctx = this.ctx;
-    ctx.strokeStyle = C.text; ctx.fillStyle = C.text; ctx.lineWidth = 3;
-    this._arrowLine(x, y, x + 72, y);
-    this._arrowLine(x, y, x, y + 72);
-    ctx.font = 'bold 13px Helvetica';
-    ctx.fillText('x', x + 80, y + 5);
-    ctx.fillText('y', x - 5, y + 86);
-  },
-
-  _drawHeader(w) {
-    if (!this.challenge) return;
-    const ctx = this.ctx;
-    const color = this._diagramColor();
-    ctx.fillStyle = color; ctx.font = 'bold 44px Helvetica';
-    ctx.textAlign = 'left';
-    ctx.fillText(this.challenge.diagram_kind, 42, 55);
-    ctx.fillStyle = C.text; ctx.font = 'bold 18px Helvetica';
-    ctx.fillText(this.challenge.title, 108, 50);
-    ctx.fillStyle = C.muted; ctx.font = 'bold 12px Helvetica';
-    ctx.textAlign = 'right';
-    ctx.fillText('Wähle A, B oder C', w - 42, 50);
-    ctx.textAlign = 'left';
-  },
-
-  _drawBeam(w, y) {
-    const ch = this.challenge, beam = ch.beam;
-    if (!beam) return;
-    const ctx = this.ctx;
-    const start = 150, end = w - 190;
-    const scale = (end - start) / beam.length;
-    const sx = xv => start + xv * scale;
-
-    ctx.strokeStyle = C.beam; ctx.lineWidth = 5;
-    ctx.beginPath(); ctx.moveTo(start, y); ctx.lineTo(end, y); ctx.stroke();
-    ctx.strokeStyle = C.muted; ctx.lineWidth = 2;
-    ctx.setLineDash([5, 5]);
-    ctx.beginPath(); ctx.moveTo(start, y - 9); ctx.lineTo(end, y - 9); ctx.stroke();
-    ctx.setLineDash([]);
-
-    for (const sup of beam.supports) this._drawBeamSupport(sx(sup.x), y, sup.support_type, sup.label);
-
-    if (ch.system_type === 'cantilever_left') {
-      ctx.fillStyle = C.muted; ctx.font = 'bold 11px Helvetica'; ctx.textAlign = 'right';
-      ctx.fillText('freies Ende', end + 50, y + 38); ctx.textAlign = 'left';
-    }
-
-    const distributed = beam.distributed_loads || [];
-    for (const q of distributed) {
-      this._drawBeamDistributedLoad(sx(q.x_start), sx(q.x_end), y, q.q);
-    }
-
-    for (const load of beam.point_loads) {
-      const lx = sx(load.x);
-      const fy = load.force_y, fx = load.force_x || 0;
-      if (Math.abs(fy) > 1e-6) {
-        ctx.strokeStyle = C.load; ctx.fillStyle = C.load; ctx.lineWidth = 3;
-        this._arrowLine(lx, y - 72, lx, y - 14);
-        ctx.font = 'bold 12px Helvetica';
-        ctx.fillText(`${Math.abs(fy)} kN`, lx + 10, y - 62);
-      }
-      if (Math.abs(fx) > 1e-6) {
-        ctx.strokeStyle = C.orange; ctx.fillStyle = C.orange; ctx.lineWidth = 3;
-        const dir = fx > 0 ? 1 : -1;
-        this._arrowLine(lx - dir * 60, y, lx - dir * 10, y);
-        ctx.font = 'bold 12px Helvetica';
-        ctx.fillText(`${Math.abs(fx)} kN`, lx + (dir > 0 ? -80 : 14), y - 10);
-      }
-    }
-  },
-
-  _drawBeamDistributedLoad(x1, x2, y, qValue) {
-    const ctx = this.ctx;
-    const top = y - 56;
-    ctx.strokeStyle = C.load; ctx.fillStyle = C.load; ctx.lineWidth = 2;
-    ctx.beginPath(); ctx.moveTo(x1, top); ctx.lineTo(x2, top); ctx.stroke();
-    const span = x2 - x1;
-    const n = Math.max(4, Math.min(10, Math.round(span / 36)));
-    for (let i = 0; i <= n; i++) {
-      const x = x1 + (span * i) / n;
-      this._arrowLine(x, top, x, y - 8);
-    }
-    ctx.font = 'bold 12px Helvetica'; ctx.textAlign = 'center';
-    ctx.fillText('q = ' + Math.abs(qValue) + ' kN/m', (x1 + x2) / 2, top - 6);
-    ctx.textAlign = 'left';
-  },
-
-  _drawBeamSupport(x, y, type, label) {
-    const ctx = this.ctx;
-    if (type === 'fixed') {
-      const wx = x - 18;
-      ctx.strokeStyle = C.beam; ctx.lineWidth = 5;
-      ctx.beginPath(); ctx.moveTo(wx, y - 46); ctx.lineTo(wx, y + 46); ctx.stroke();
-      ctx.lineWidth = 2;
-      for (let off = -42; off <= 47; off += 12) {
-        ctx.beginPath(); ctx.moveTo(wx - 18, y + off + 10); ctx.lineTo(wx, y + off); ctx.stroke();
-      }
-      ctx.lineWidth = 5;
-      ctx.beginPath(); ctx.moveTo(wx, y); ctx.lineTo(x + 18, y); ctx.stroke();
-      ctx.fillStyle = C.muted; ctx.font = 'bold 11px Helvetica'; ctx.textAlign = 'center';
-      ctx.fillText(label, wx - 8, y + 68); ctx.textAlign = 'left';
-      return;
-    }
-    ctx.strokeStyle = C.beam; ctx.fillStyle = '#F8FAFE'; ctx.lineWidth = 2;
-    ctx.beginPath();
-    ctx.moveTo(x, y + 8); ctx.lineTo(x - 16, y + 36); ctx.lineTo(x + 16, y + 36);
-    ctx.closePath(); ctx.fill(); ctx.stroke();
-    if (type === 'roller') {
-      ctx.beginPath(); ctx.arc(x - 10, y + 44, 5, 0, Math.PI * 2); ctx.stroke();
-      ctx.beginPath(); ctx.arc(x + 10, y + 44, 5, 0, Math.PI * 2); ctx.stroke();
-      ctx.beginPath(); ctx.moveTo(x - 24, y + 52); ctx.lineTo(x + 24, y + 52); ctx.stroke();
+    const { system: area, table } = this._layout(w, h, this._drawQuestion(ctx, w));
+    if (this.challenge.challenge_type === 'beam') {
+      this._drawBeamSystem(ctx, area.left, area.right, area.top + 64, { dimensions: area.dimensions });
+      this._drawCoordSystem(ctx, area.axesX, area.top + 14);
     } else {
-      ctx.beginPath(); ctx.moveTo(x - 22, y + 39); ctx.lineTo(x + 22, y + 39); ctx.stroke();
+      this._drawJointSystem(ctx, area);
+      this._drawCoordSystem(ctx, area.axesX, area.top + 24);
     }
-    ctx.fillStyle = C.muted; ctx.font = 'bold 11px Helvetica'; ctx.textAlign = 'center';
-    ctx.fillText(label, x, y + 62); ctx.textAlign = 'left';
+    this._drawOptions(ctx, table);
   },
 
-  _drawTrussSystem(w, y) {
-    const truss = this.challenge.truss;
-    if (!truss) return;
-    const narrow = w < 700;
-    const pts = this._visualPoints(truss, narrow ? 45 : 150, y, narrow ? w - 45 : w - 190, y + 92);
-    const ctx = this.ctx;
-    ctx.strokeStyle = C.beam; ctx.lineWidth = 5;
-    for (const bar of truss.bars) {
-      const s = pts[bar.start_id], e = pts[bar.end_id];
-      ctx.beginPath(); ctx.moveTo(s[0], s[1]); ctx.lineTo(e[0], e[1]); ctx.stroke();
+  // Platz für System und Antworttabelle unterhalb der Frage. In niedrigen,
+  // breiten Fenstern (Handy quer) steht die Tabelle rechts neben dem System.
+  _layout(w, h, top) {
+    const isBeam = this.challenge.challenge_type === 'beam';
+    const narrow = w < 640;
+    const least = isBeam ? 122 : 175;
+    const beside = !narrow && h - top < least + 150;
+    const width = beside ? w * 0.5 - 16 : Math.min(w - 32, 760);
+    const x0 = beside ? 16 : (w - width) / 2;
+    const tight = narrow || beside;
+    let height = h - top - 8, spare = 0;
+    if (!beside) {
+      height = Math.max(least, Math.min(isBeam ? 170 : 275, height - (narrow ? 270 : 150)));
+      // Grosse Fenster: das Blatt etwas auflockern statt oben zusammendrängen.
+      spare = Math.max(0, Math.min(60, (h - top - height - 330) / 3));
     }
-    for (const sup of truss.supports) {
-      const [px, py] = pts[sup.joint_id];
-      if (sup.support_type === 'roller') this._drawSimpleRoller(px, py);
-      else this._drawSimplePin(px, py);
-    }
-    for (const load of truss.loads) {
-      const [px, py] = pts[load.joint_id];
-      ctx.strokeStyle = C.load; ctx.fillStyle = C.load; ctx.lineWidth = 3;
-      // Last ausserhalb des Fachwerks zeichnen: ziehend, wenn in Kraftrichtung
-      // kein Stab liegt, sonst von der Gegenseite auf den Knoten drückend.
-      const size = Math.hypot(load.fx, load.fy) || 1;
-      const ux = load.fx / size, uy = load.fy / size;
-      const barAhead = truss.bars.some(b => {
-        if (b.start_id !== load.joint_id && b.end_id !== load.joint_id) return false;
-        const o = pts[b.start_id === load.joint_id ? b.end_id : b.start_id];
-        return (o[0] - px) * ux + (o[1] - py) * uy > 0.1 * Math.hypot(o[0] - px, o[1] - py);
-      });
-      const [t0, t1] = barAhead ? [-52, -10] : [10, 52];
-      this._arrowLine(px + ux * t0, py + uy * t0, px + ux * t1, py + uy * t1);
-      ctx.font = 'bold 12px Helvetica';
-      const far = barAhead ? t0 : t1;
-      if (Math.abs(ux) > Math.abs(uy)) {
-        ctx.textAlign = 'center';
-        ctx.fillText(`${size} kN`, px + ux * (t0 + t1) / 2, py - 10);
-        ctx.textAlign = 'left';
-      } else {
-        ctx.fillText(`${size} kN`, px + 10, py + uy * far * 0.8 + 4);
-      }
-    }
-    for (const joint of truss.joints) {
-      const [px, py] = pts[joint.joint_id];
-      ctx.strokeStyle = C.blue; ctx.fillStyle = C.paper; ctx.lineWidth = 3;
-      ctx.beginPath(); ctx.arc(px, py, 7, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
-    }
+    const padRight = isBeam ? (tight ? 30 : 60) : 84;
+    const system = {
+      top: top + spare, bottom: top + height + spare,
+      left: x0 + (tight ? 62 : 110), right: x0 + width - padRight,
+      axesX: x0 + 12, dimensions: height >= 142,
+    };
+    const tableWidth = beside ? w - 32 - width - 8 : Math.min(w - 32, 900);
+    const tableTop = beside ? top : system.bottom + spare;
+    const table = {
+      x: beside ? w - 16 - tableWidth : (w - tableWidth) / 2, y: tableTop,
+      w: tableWidth, h: h - tableTop - 12, stackable: narrow,
+    };
+    return { system, table };
   },
 
-  _drawFrameSystem(w, y) {
-    const frame = this.challenge.frame;
-    if (!frame) return;
-    const pts = this._visualPoints(frame, 150, y, w - 190, y + 105);
-    const ctx = this.ctx;
-    ctx.strokeStyle = C.beam; ctx.lineWidth = 6;
-    for (const bar of frame.bars) {
-      const s = pts[bar.start_id], e = pts[bar.end_id];
-      ctx.beginPath(); ctx.moveTo(s[0], s[1]); ctx.lineTo(e[0], e[1]); ctx.stroke();
+  // ===== Text =====
+
+  _text(ctx, text, x, y, { size = 14, family = EXAM.sans, style = '', align = 'center', halo = false } = {}) {
+    ctx.font = `${style} ${size}px ${family}`.trim();
+    ctx.textAlign = align;
+    if (halo) {
+      ctx.strokeStyle = EXAM.paper; ctx.lineWidth = 5; ctx.lineJoin = 'round';
+      ctx.strokeText(text, x, y);
     }
-    for (const sup of frame.supports) {
-      const [px, py] = pts[sup.joint_id];
-      if (sup.support_type === 'fixed') this._drawSmallFixed(px, py);
-      else if (sup.support_type === 'roller') this._drawSimpleRoller(px, py);
-      else this._drawSimplePin(px, py);
-    }
-    for (const bar of frame.bars) {
-      if (frame.distributed_bars.includes(bar.bar_id)) {
-        const s = pts[bar.start_id], e = pts[bar.end_id];
-        this._drawDistribLoad(s, e);
-      }
-    }
-    for (const load of frame.loads) {
-      const [px, py] = pts[load.joint_id];
-      ctx.strokeStyle = C.load; ctx.fillStyle = C.load; ctx.lineWidth = 3;
-      this._arrowLine(px, py - 54, px, py - 10);
-      ctx.font = 'bold 12px Helvetica';
-      ctx.fillText('F', px + 10, py - 48);
-    }
-    for (const joint of frame.joints) {
-      const [px, py] = pts[joint.joint_id];
-      ctx.strokeStyle = C.beam; ctx.fillStyle = C.paper; ctx.lineWidth = 2;
-      ctx.beginPath(); ctx.arc(px, py, 5, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
-    }
+    ctx.fillStyle = EXAM.ink;
+    ctx.fillText(text, x, y);
+    const width = ctx.measureText(text).width;
+    ctx.textAlign = 'left';
+    return width;
   },
 
-  _drawSimplePin(x, y) {
-    const ctx = this.ctx;
-    ctx.strokeStyle = C.beam; ctx.fillStyle = '#F8FAFE'; ctx.lineWidth = 2;
-    ctx.beginPath();
-    ctx.moveTo(x, y + 10); ctx.lineTo(x - 16, y + 38); ctx.lineTo(x + 16, y + 38);
-    ctx.closePath(); ctx.fill(); ctx.stroke();
-    ctx.beginPath(); ctx.moveTo(x - 23, y + 41); ctx.lineTo(x + 23, y + 41); ctx.stroke();
+  // Formelzeichen kursiv mit Index, z. B. M_z(x). Liefert die Breite.
+  _drawSymbol(ctx, x, y, size, suffix = '') {
+    const { sym, sub } = DIAGRAM_KINDS[this.challenge.diagram_kind];
+    const opts = { family: EXAM.serif, style: 'italic', align: 'left' };
+    let dx = this._text(ctx, sym, x, y, { ...opts, size });
+    if (sub) dx += this._text(ctx, sub, x + dx, y + size * 0.25, { ...opts, size: size * 0.7 });
+    if (suffix) dx += this._text(ctx, suffix, x + dx, y, { ...opts, size });
+    return dx;
   },
 
-  _drawSimpleRoller(x, y) {
-    this._drawSimplePin(x, y);
-    const ctx = this.ctx;
-    ctx.beginPath(); ctx.arc(x - 9, y + 48, 5, 0, Math.PI * 2); ctx.stroke();
-    ctx.beginPath(); ctx.arc(x + 9, y + 48, 5, 0, Math.PI * 2); ctx.stroke();
-  },
-
-  _drawSmallFixed(x, y) {
-    const ctx = this.ctx;
-    const wx = x - 16;
-    ctx.strokeStyle = C.beam; ctx.lineWidth = 4;
-    ctx.beginPath(); ctx.moveTo(wx, y - 35); ctx.lineTo(wx, y + 35); ctx.stroke();
-    ctx.lineWidth = 2;
-    for (let off = -30; off <= 36; off += 12) {
-      ctx.beginPath(); ctx.moveTo(wx - 13, y + off + 8); ctx.lineTo(wx, y + off); ctx.stroke();
+  // Fragetext mit Umbruch. Liefert die Unterkante.
+  _drawQuestion(ctx, w) {
+    const kind = DIAGRAM_KINDS[this.challenge.diagram_kind];
+    const where = this.challenge.challenge_type === 'beam' ? 'im Balken A-B.' : 'in allen Stäben.';
+    const width = Math.min(w - 32, 900), x0 = (w - width) / 2;
+    const size = w < 640 ? 16 : 18, lineHeight = size * 1.35;
+    const symbol = Symbol('Formelzeichen');
+    const words = ['Man', 'bestimme', 'den', 'Verlauf', ...kind.name.split(' '), symbol, ...where.split(' ')];
+    let x = x0, y = 14 + size;
+    ctx.font = `${size}px ${EXAM.serif}`;
+    const space = ctx.measureText(' ').width;
+    for (const word of words) {
+      ctx.font = `${size}px ${EXAM.serif}`;
+      const wordWidth = ctx.measureText(word === symbol ? 'Mz(x)' : word).width;
+      if (x > x0 && x + wordWidth > x0 + width) { x = x0; y += lineHeight; }
+      x += space + (word === symbol
+        ? this._drawSymbol(ctx, x, y, size, '(x)')
+        : this._text(ctx, word, x, y, { size, family: EXAM.serif, align: 'left' }));
     }
+    return y + 12;
   },
 
-  _drawDistribLoad(s, e) {
-    const ctx = this.ctx;
-    ctx.strokeStyle = C.load; ctx.fillStyle = C.load; ctx.lineWidth = 2;
-    for (let i = 0; i < 5; i++) {
-      const t = (i + 0.5) / 5;
-      const x = s[0] + (e[0] - s[0]) * t, y = s[1] + (e[1] - s[1]) * t;
-      this._arrowLine(x, y - 40, x, y - 8);
-    }
-    ctx.font = 'bold 13px Helvetica'; ctx.textAlign = 'center';
-    ctx.fillText('q', (s[0] + e[0]) / 2, s[1] - 48); ctx.textAlign = 'left';
-  },
+  // ===== Pfeile, Achsen, Bemassung =====
 
-  _arrowLine(x1, y1, x2, y2) {
-    const ctx = this.ctx;
-    const dx = x2-x1, dy = y2-y1, len = Math.hypot(dx, dy);
+  // Pfeil mit schlanker, gefüllter Spitze; die Spitze liegt genau auf (x2, y2).
+  _arrow(ctx, x1, y1, x2, y2, { width = 1.8, head = 11 } = {}) {
+    const dx = x2 - x1, dy = y2 - y1, len = Math.hypot(dx, dy);
     if (len < 1) return;
-    const ux = dx/len, uy = dy/len, nx = -uy, ny = ux;
-    ctx.fillStyle = ctx.strokeStyle;
-    ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(x2, y2); ctx.stroke();
+    const ux = dx / len, uy = dy / len, nx = -uy * head * 0.38, ny = ux * head * 0.38;
+    const bx = x2 - ux * head, by = y2 - uy * head;
+    ctx.strokeStyle = EXAM.ink; ctx.fillStyle = EXAM.ink; ctx.lineWidth = width;
+    ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(bx, by); ctx.stroke();
     ctx.beginPath();
-    ctx.moveTo(x2, y2);
-    ctx.lineTo(x2 - ux*14 + nx*6, y2 - uy*14 + ny*6);
-    ctx.lineTo(x2 - ux*14 - nx*6, y2 - uy*14 - ny*6);
+    ctx.moveTo(x2, y2); ctx.lineTo(bx + nx, by + ny); ctx.lineTo(bx - nx, by - ny);
     ctx.closePath(); ctx.fill();
   },
 
-  _diagramColor() {
-    if (!this.challenge) return C.text;
-    if (this.challenge.diagram_kind === 'N') return C.green;
-    if (this.challenge.diagram_kind === 'Q') return C.purple;
-    return C.red;
+  // x nach rechts, y nach unten, z in die Ebene hinein (Kreis mit Kreuz).
+  _drawCoordSystem(ctx, x, y) {
+    const r = 5, d = r * Math.SQRT1_2;
+    this._arrow(ctx, x + r, y, x + 32, y, { width: 1.3, head: 8 });
+    this._arrow(ctx, x, y + r, x, y + 32, { width: 1.3, head: 8 });
+    ctx.lineWidth = 1.3;
+    ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2);
+    ctx.moveTo(x - d, y - d); ctx.lineTo(x + d, y + d);
+    ctx.moveTo(x + d, y - d); ctx.lineTo(x - d, y + d); ctx.stroke();
+    const opts = { size: 14, family: EXAM.serif, style: 'italic' };
+    this._text(ctx, 'x', x + 39, y + 4, opts);
+    this._text(ctx, 'y', x + 9, y + 34, opts);
+    this._text(ctx, 'z', x - 4, y - 9, opts);
   },
 
-  _loadRatio() {
-    const ch = this.challenge;
-    if (!ch || !ch.beam || !ch.beam.point_loads.length) return 0.5;
-    return ch.beam.point_loads[0].x / ch.beam.length;
+  // Waagrechte Masskette: Striche an allen Stellen, Doppelpfeile dazwischen.
+  _drawDimensions(ctx, xs, y, labels, size = 14) {
+    ctx.strokeStyle = EXAM.ink; ctx.lineWidth = 1;
+    for (const x of xs) { ctx.beginPath(); ctx.moveTo(x, y - 6); ctx.lineTo(x, y + 6); ctx.stroke(); }
+    for (let i = 0; i + 1 < xs.length; i++) {
+      const mid = (xs[i] + xs[i + 1]) / 2;
+      this._arrow(ctx, mid, y, xs[i], y, { width: 1, head: 7 });
+      this._arrow(ctx, mid, y, xs[i + 1], y, { width: 1, head: 7 });
+      ctx.font = `italic ${size}px ${EXAM.serif}`;
+      if (ctx.measureText(labels[i]).width < xs[i + 1] - xs[i] - 4) {
+        this._text(ctx, labels[i], mid, y + size + 2, { size, family: EXAM.serif, style: 'italic' });
+      }
+    }
+  },
+
+  // Stellen, an denen die Masskette eines Balkens unterbrochen ist.
+  _beamStations(beam) {
+    const stations = [0, ...beam.point_loads.map(load => load.x), beam.length];
+    return [...new Set(stations)].sort((a, b) => a - b);
+  },
+
+  _stationLabels(stations) {
+    return stations.slice(1).map((x, i) => `${+(x - stations[i]).toFixed(2)} m`);
+  },
+
+  // ===== Systeme =====
+
+  _drawBeamSystem(ctx, left, right, y, { dimensions = true } = {}) {
+    const beam = this.challenge.beam;
+    const sx = x => left + (x / beam.length) * (right - left);
+
+    ctx.strokeStyle = EXAM.ink; ctx.lineWidth = 3.5; ctx.lineCap = 'butt';
+    ctx.beginPath(); ctx.moveTo(left, y); ctx.lineTo(right, y); ctx.stroke();
+
+    for (const [x, label] of [[0, 'A'], [beam.length, 'B']]) {
+      const inward = x < beam.length ? 1 : -1;
+      const support = beam.supports.find(sup => sup.x === x);
+      if (support) {
+        DrawUtils.drawSupport(ctx, sx(x), y, support.support_type, {
+          neighbors: [[sx(x) + inward, y]], stroke: EXAM.ink, fill: EXAM.paper, hinge: 5,
+        });
+      }
+      if (support && support.support_type === 'fixed') this._text(ctx, label, sx(x), y - 35, { size: 16 });
+      else this._text(ctx, label, sx(x) - inward * 17, y + 5, { size: 16 });
+    }
+
+    for (const q of beam.distributed_loads || []) this._drawDistributedLoad(ctx, sx(q.x_start), sx(q.x_end), y, q.q);
+    for (const load of beam.point_loads) {
+      const x = sx(load.x), room = load.force_x > 0 ? right - x : x - left;
+      this._drawBeamLoad(ctx, x, y, load, room);
+    }
+
+    if (dimensions) {
+      const stations = this._beamStations(beam);
+      this._drawDimensions(ctx, stations.map(sx), y + 58, this._stationLabels(stations));
+    }
+  },
+
+  // `room`: freie Balkenlänge in Richtung der Horizontalkraft.
+  _drawBeamLoad(ctx, x, y, load, room) {
+    const fx = load.force_x || 0, fy = load.force_y || 0;
+    const opts = { size: 15, family: EXAM.serif, halo: true };
+    if (Math.abs(fy) > 1e-6) {
+      this._arrow(ctx, x, y - 60, x, y - 2, { width: 2.2, head: 13 });
+      this._text(ctx, `F = ${Math.abs(fy)} kN`, x + 9, y - 48, { ...opts, align: 'left' });
+    }
+    if (Math.abs(fx) > 1e-6) {
+      // Knapp über der Balkenachse, damit der Pfeil nicht im Balken verschwindet.
+      const dir = Math.sign(fx);
+      this._arrow(ctx, x + dir * 4, y - 9, x + dir * 46, y - 9, { width: 2.2, head: 13 });
+      const label = `H = ${Math.abs(fx)} kN`;
+      if (room > 96) this._text(ctx, label, x + dir * 9, y - 19, { ...opts, align: dir > 0 ? 'left' : 'right' });
+      else this._text(ctx, label, x, y + 19, opts);
+    }
+  },
+
+  _drawDistributedLoad(ctx, x1, x2, y, q) {
+    const top = y - 34, n = Math.max(6, Math.round((x2 - x1) / 24));
+    for (let i = 0; i <= n; i++) {
+      const x = x1 + ((x2 - x1) * i) / n;
+      this._arrow(ctx, x, top, x, y - 2, { width: 1.2, head: 8 });
+    }
+    ctx.lineWidth = 1.2;
+    ctx.beginPath(); ctx.moveTo(x1, top); ctx.lineTo(x2, top); ctx.stroke();
+    this._text(ctx, `q = ${Math.abs(q)} kN/m`, (x1 + x2) / 2, top - 8, { size: 15, family: EXAM.serif });
+  },
+
+  // Fachwerk oder Rahmen aus Knoten und Stäben, massstäblich.
+  _drawJointSystem(ctx, area) {
+    const system = this.challenge.truss || this.challenge.frame;
+    if (!system) return;
+    const isTruss = this.challenge.challenge_type === 'truss';
+    const pts = this._visualPoints(system, area.left, area.top + 58, area.right, area.bottom - 58);
+    this._drawBars(ctx, system, pts, 3);
+
+    const directions = {};  // belegte Richtungen pro Knoten, für die Beschriftung
+    const towards = (id, [ox, oy]) => {
+      const [x, y] = pts[id], len = Math.hypot(ox - x, oy - y) || 1;
+      directions[id].push([(ox - x) / len, (oy - y) / len]);
+    };
+    for (const joint of system.joints) directions[joint.joint_id] = [];
+    for (const bar of system.bars) {
+      towards(bar.start_id, pts[bar.end_id]);
+      towards(bar.end_id, pts[bar.start_id]);
+    }
+
+    const supported = new Set();
+    for (const { joint_id: id, support_type: type } of system.supports) {
+      supported.add(id);
+      const neighbors = system.bars
+        .filter(b => b.start_id === id || b.end_id === id)
+        .map(b => pts[b.start_id === id ? b.end_id : b.start_id]);
+      DrawUtils.drawSupport(ctx, pts[id][0], pts[id][1], type,
+        { neighbors, stroke: EXAM.ink, fill: EXAM.paper, hinge: 5 });
+      directions[id].push(DrawUtils.supportDir(type, pts[id][0], pts[id][1], neighbors));
+    }
+    for (const bar of system.bars) {
+      if (!(system.distributed_bars || []).includes(bar.bar_id)) continue;
+      const [s, e] = [pts[bar.start_id], pts[bar.end_id]];
+      this._drawDistributedLoad(ctx, Math.min(s[0], e[0]), Math.max(s[0], e[0]), Math.min(s[1], e[1]), 1);
+    }
+    const supportXs = system.supports.map(sup => pts[sup.joint_id][0]);
+    for (const load of system.loads) {
+      const x = pts[load.joint_id][0];
+      const labelLeft = supportXs.some(sx => sx > x && sx - x < 100);
+      this._drawJointLoad(ctx, pts[load.joint_id], load, directions[load.joint_id], labelLeft);
+    }
+
+    if (isTruss) this._drawHinges(ctx, system.joints.filter(j => !supported.has(j.joint_id)), pts, 5);
+    system.joints.forEach((joint, i) => {
+      const [x, y] = pts[joint.joint_id];
+      const [dx, dy] = DrawUtils.freeDirection(directions[joint.joint_id]);
+      this._text(ctx, String.fromCharCode(65 + i), x + dx * 17, y + dy * 17 + 5, { size: 16 });
+    });
+  },
+
+  // Last ausserhalb des Systems zeichnen: ziehend, wenn in Kraftrichtung kein
+  // Stab liegt, sonst von der Gegenseite auf den Knoten drückend.
+  _drawJointLoad(ctx, [x, y], load, blocked, labelLeft) {
+    const size = Math.hypot(load.fx, load.fy) || 1;
+    const ux = load.fx / size, uy = load.fy / size;
+    const pushing = blocked.some(([bx, by]) => bx * ux + by * uy > 0.1);
+    const [t0, t1] = pushing ? [-50, -6] : [6, 50];
+    this._arrow(ctx, x + ux * t0, y + uy * t0, x + ux * t1, y + uy * t1, { width: 2.2, head: 13 });
+    const outward = pushing ? -1 : 1;
+    blocked.push([ux * outward, uy * outward]);
+    const label = `F = ${+size.toFixed(2)} kN`, opts = { size: 15, family: EXAM.serif, halo: true };
+    if (Math.abs(ux) > Math.abs(uy)) {
+      const dir = Math.sign(ux) * outward;
+      this._text(ctx, label, x + dir * 16, y - 11, { ...opts, align: dir > 0 ? 'left' : 'right' });
+    } else {
+      const side = labelLeft && uy * outward > 0 ? -1 : 1;
+      this._text(ctx, label, x + side * 9, y + uy * outward * 40 + 5, { ...opts, align: side > 0 ? 'left' : 'right' });
+    }
+  },
+
+  _drawBars(ctx, system, pts, width) {
+    ctx.strokeStyle = EXAM.ink; ctx.lineWidth = width; ctx.lineCap = 'round';
+    for (const bar of system.bars) {
+      const s = pts[bar.start_id], e = pts[bar.end_id];
+      ctx.beginPath(); ctx.moveTo(s[0], s[1]); ctx.lineTo(e[0], e[1]); ctx.stroke();
+    }
+    ctx.lineCap = 'butt';
+  },
+
+  _drawHinges(ctx, joints, pts, radius) {
+    ctx.strokeStyle = EXAM.ink; ctx.fillStyle = EXAM.paper; ctx.lineWidth = radius > 4 ? 2 : 1.3;
+    for (const joint of joints) {
+      const [x, y] = pts[joint.joint_id];
+      ctx.beginPath(); ctx.arc(x, y, radius, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    }
+  },
+
+  // Knoten in das Rechteck einpassen und zentrieren, massstäblich oder in
+  // einer Richtung bis `stretch`-fach gestreckt, wenn dort Platz leer bliebe.
+  _visualPoints(system, left, top, right, bottom, stretch = 1) {
+    const xs = system.joints.map(j => j.x), ys = system.joints.map(j => j.y);
+    const minX = Math.min(...xs), minY = Math.min(...ys);
+    const spanX = Math.max(...xs) - minX, spanY = Math.max(...ys) - minY;
+    const fitX = (right - left) / Math.max(spanX, 1e-6), fitY = (bottom - top) / Math.max(spanY, 1e-6);
+    const scaleX = Math.min(fitX, fitY * stretch), scaleY = Math.min(fitY, fitX * stretch);
+    const ox = (left + right - spanX * scaleX) / 2, oy = (top + bottom - spanY * scaleY) / 2;
+    return Object.fromEntries(system.joints.map(j =>
+      [j.joint_id, [ox + (j.x - minX) * scaleX, oy + (j.y - minY) * scaleY]]));
   },
 });

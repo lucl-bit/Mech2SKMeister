@@ -1,253 +1,230 @@
 'use strict';
 
-// The Basics und Speed Run: Antwortkarten mit den Verläufen zeichnen.
+// The Basics und Speed Run: Antworttabelle mit den Verläufen, wie in der Prüfung.
 
 Object.assign(DiagramGame.prototype, {
-  _drawOptions(w, h) {
-    if (!this.challenge) return;
-    const boxW = Math.min(480, w * 0.52);
-    const x0 = (w - boxW) / 2;
-    // Unter Fachwerk und Rahmen stehen Lager und hängende Lasten: Platz lassen,
-    // damit kein Kasten sie verdeckt. Kästen und Abstände teilen sich den Rest,
-    // so bleibt auch Antwort C auf niedrigen Bildschirmen sichtbar.
-    const isBeam = this.challenge.challenge_type === 'beam';
-    const count = this.challenge.options.length;
-    const startY = isBeam ? Math.min(Math.max(240, h * 0.36), Math.max(200, h - 320)) : 284;
-    const space = Math.max(180, h - startY - 14);
-    const boxH = Math.min(isBeam ? 78 : 110, (space - (count - 1) * 12) / count);
-    const gap = Math.min(64, (space - count * boxH) / Math.max(1, count - 1));
-    // Niedriges, breites Fenster: nebeneinander statt gestapelt, sonst werden
-    // die Kästen zu flach oder ragen unten hinaus.
-    if (boxH < 72 && w >= 720) {
-      const left = 150, col = (w - left - 24) / count;
-      const rowH = Math.max(80, Math.min(120, h - startY - 14));
-      this.challenge.options.forEach((opt, idx) => {
-        this._drawOption(opt, left + idx * col + 48, startY, col - 60, rowH);
-      });
-      return;
+  // Breite Fenster: Antworten nebeneinander wie auf dem Prüfungsblatt.
+  // Schmale: untereinander, solange jede Zeile genug Höhe hat.
+  _drawOptions(ctx, { x: x0, y: top, w: width, h: space, stackable }) {
+    const options = this.challenge.options;
+    const stacked = stackable && space / options.length >= 84;
+    const height = stacked ? Math.min(space, options.length * 170) : Math.min(space, 310);
+
+    let x = x0;
+    if (!stacked && width >= 720) {
+      const headWidth = 96;
+      ctx.strokeStyle = EXAM.ink; ctx.lineWidth = 1;
+      ctx.strokeRect(x0, top, headWidth, height);
+      this._text(ctx, `${options.length} mögliche`, x0 + headWidth / 2, top + 24, { size: 15, family: EXAM.serif });
+      this._text(ctx, 'Antworten', x0 + headWidth / 2, top + 43, { size: 15, family: EXAM.serif });
+      x += headWidth;
     }
-    this.challenge.options.forEach((opt, idx) => {
-      this._drawOption(opt, x0, startY + idx * (boxH + gap), boxW, boxH);
+    const cellW = stacked ? width : (x0 + width - x) / options.length;
+    const cellH = stacked ? height / options.length : height;
+    options.forEach((opt, i) => {
+      const cell = stacked
+        ? { x, y: top + i * cellH, w: cellW, h: cellH }
+        : { x: x + i * cellW, y: top, w: cellW, h: cellH };
+      this.optionBoxes[opt.option_id] = cell;
+      this._drawOption(ctx, opt, cell, stacked);
     });
   },
 
-  _drawOption(opt, x, y, w, h) {
-    const ctx = this.ctx;
-    const selected = opt.option_id === this.selectedId;
+  _drawOption(ctx, opt, { x, y, w, h }, stacked) {
     const checked = this.checkedId !== null;
-    let outline = C.border, lw = 2;
-    if (checked && opt.is_correct) { outline = C.green; lw = 5; }
-    else if (checked && selected && !opt.is_correct) { outline = C.red; lw = 5; }
-    else if (selected) { outline = C.blue; lw = 4; }
+    const right = checked && opt.is_correct;
+    const wrong = checked && !opt.is_correct && opt.option_id === this.selectedId;
+    ctx.fillStyle = right ? '#EAF6EF' : wrong ? '#FCEEED' : EXAM.paper;
+    ctx.fillRect(x, y, w, h);
+    ctx.strokeStyle = EXAM.ink; ctx.lineWidth = 1;
+    ctx.strokeRect(x, y, w, h);
+    if (right || wrong) {
+      ctx.strokeStyle = right ? C.green : C.red; ctx.lineWidth = 4;
+      ctx.strokeRect(x + 3, y + 3, w - 6, h - 6);
+    }
 
-    this.optionBoxes[opt.option_id] = { x, y, w, h };
+    const [cx, cy] = stacked ? [x + 24, y + h / 2] : [x + w / 2, y + 20];
+    ctx.strokeStyle = EXAM.ink; ctx.lineWidth = 1.3;
+    ctx.beginPath(); ctx.arc(cx, cy, 11, 0, Math.PI * 2); ctx.stroke();
+    this._text(ctx, opt.label, cx, cy + 5, { size: 15 });
 
-    ctx.strokeStyle = outline; ctx.lineWidth = lw;
-    ctx.fillStyle = C.paper;
-    ctx.beginPath();
-    ctx.roundRect(x, y, w, h, 6); ctx.fill(); ctx.stroke();
-
-    ctx.fillStyle = C.text; ctx.font = 'bold 20px Helvetica'; ctx.textAlign = 'center';
-    ctx.fillText(opt.label, x - 34, y + h / 2 + 7); ctx.textAlign = 'left';
-
-    const midY = y + h / 2;
-    ctx.strokeStyle = C.muted; ctx.lineWidth = 2;
-    ctx.setLineDash([5, 4]);
-    ctx.beginPath(); ctx.moveTo(x + 10, midY); ctx.lineTo(x + w - 10, midY); ctx.stroke();
-    ctx.setLineDash([]);
-
-    this._drawShape(opt.shape, x, y, w, h);
+    const box = stacked
+      ? { left: x + 48, right: x + w - 14, top: y + 8, bottom: y + h - 6 }
+      : { left: x + 10, right: x + w - 10, top: y + 36, bottom: y + h - 8 };
+    if (/^(truss|frame):/.test(opt.shape)) this._drawMemberDiagram(ctx, opt.shape, box);
+    else this._drawBeamDiagram(ctx, opt.shape, box);
   },
 
-  _drawShape(shape, x, y, w, h) {
-    const ctx = this.ctx;
-    const left = x + 12, right = x + w - 12;
-    const center = y + h / 2, top = y + 10, bottom = y + h - 10;
-    const color = this._diagramColor();
-    const loadRatio = this._loadRatio();
-    const loadAt = left + (right - left) * loadRatio;
-    const halfAt = (left + right) / 2;
+  // ===== Verlauf über dem Balken =====
 
-    ctx.strokeStyle = color; ctx.fillStyle = color; ctx.lineWidth = 3;
-
-    if (shape.startsWith('truss:')) { this._drawLineSystemOption(shape, x, y, w, h, 'truss'); return; }
-    if (shape.startsWith('frame:')) { this._drawLineSystemOption(shape, x, y, w, h, 'frame'); return; }
-
-    const line = (...pts) => {
-      ctx.beginPath();
-      for (let i = 0; i < pts.length; i += 2) {
-        if (i === 0) ctx.moveTo(pts[i], pts[i+1]);
-        else ctx.lineTo(pts[i], pts[i+1]);
-      }
-      ctx.stroke();
-    };
-
+  // Stützpunkte [t, v] eines Verlaufs: t = Lage auf dem Balken (0..1),
+  // v = Wert (−1..1, positiv nach oben). Gleiches t zweimal = Sprung.
+  _shapePoints(shape) {
+    const r = this._loadRatio();
+    const sign = /positive$/.test(shape) ? 1 : -1;
+    const scaled = pts => pts.map(([t, v]) => [t, v * sign]);
+    // Q links und rechts der Last verhält sich wie die Hebelarme.
+    const big = Math.max(r, 1 - r), qLeft = (1 - r) / big, qRight = r / big;
     switch (shape) {
-      case 'zero':
-        line(left, center, right, center); break;
-
       case 'constant_positive':
-        line(left, center, left, top, right, top, right, center);
-        this._signBadge(halfAt, top + 16, '+', color); break;
-
-      case 'constant_negative':
-        line(left, center, left, bottom, right, bottom, right, center);
-        this._signBadge(halfAt, bottom - 16, '-', color); break;
-
+      case 'constant_negative': return scaled([[0, 1], [1, 1]]);
       case 'n_left_positive':
-        line(left, center, left, top, loadAt, top, loadAt, center, right, center);
-        this._signBadge((left + loadAt) / 2, top + 16, '+', color); break;
-
-      case 'n_left_negative':
-        line(left, center, left, bottom, loadAt, bottom, loadAt, center, right, center);
-        this._signBadge((left + loadAt) / 2, bottom - 16, '-', color); break;
-
-      case 'shear_positive_then_negative':
-        line(left, top, loadAt, top); line(loadAt, top, loadAt, bottom); line(loadAt, bottom, right, bottom);
-        this._signBadge((left + loadAt) / 2, top + 16, '+', color);
-        this._signBadge((loadAt + right) / 2, bottom - 16, '-', color); break;
-
-      case 'shear_negative_then_positive':
-        line(left, bottom, loadAt, bottom); line(loadAt, bottom, loadAt, top); line(loadAt, top, right, top);
-        this._signBadge((left + loadAt) / 2, bottom - 16, '-', color);
-        this._signBadge((loadAt + right) / 2, top + 16, '+', color); break;
-
-      case 'shear_positive_then_zero':
-        line(left, top, loadAt, top); line(loadAt, top, loadAt, center); line(loadAt, center, right, center);
-        this._signBadge((left + loadAt) / 2, top + 16, '+', color); break;
-
-      case 'shear_negative_then_zero':
-        line(left, bottom, loadAt, bottom); line(loadAt, bottom, loadAt, center); line(loadAt, center, right, center);
-        this._signBadge((left + loadAt) / 2, bottom - 16, '-', color); break;
-
+      case 'n_left_negative': return scaled([[0, 1], [r, 1], [r, 0], [1, 0]]);
+      case 'shear_positive_then_negative': return [[0, qLeft], [r, qLeft], [r, -qRight], [1, -qRight]];
+      case 'shear_negative_then_positive': return [[0, -qLeft], [r, -qLeft], [r, qRight], [1, qRight]];
+      case 'shear_positive_then_zero': return [[0, 1], [r, 1], [r, 0], [1, 0]];
+      case 'shear_negative_then_zero': return [[0, -1], [r, -1], [r, 0], [1, 0]];
       case 'moment_triangle_positive':
-        line(left, center, halfAt, top, right, center);
-        this._signBadge(halfAt, top + 16, '+', color); break;
-
       case 'moment_triangle_negative':
-        line(left, center, halfAt, bottom, right, center);
-        this._signBadge(halfAt, bottom - 16, '-', color); break;
-
       case 'moment_peak_left_positive':
-      case 'moment_peak_right_positive':
-        line(left, center, loadAt, top, right, center);
-        this._signBadge(loadAt, top + 16, '+', color); break;
-
       case 'moment_peak_left_negative':
-      case 'moment_peak_right_negative':
-        line(left, center, loadAt, bottom, right, center);
-        this._signBadge(loadAt, bottom - 16, '-', color); break;
-
+      case 'moment_peak_right_positive':
+      case 'moment_peak_right_negative': return scaled([[0, 0], [this._peakPosition(shape), 1], [1, 0]]);
       case 'moment_cantilever_positive':
-        line(left, top, loadAt, center, right, center);
-        this._signBadge((left + loadAt) / 2, top + 16, '+', color); break;
-
-      case 'moment_cantilever_negative':
-        line(left, bottom, loadAt, center, right, center);
-        this._signBadge((left + loadAt) / 2, bottom - 16, '-', color); break;
-
-      case 'triangle_positive':
-        line(left, center, right, top, right, center);
-        this._signBadge((left + right) / 2, top + 16, '+', color); break;
-
-      case 'shear_linear_pos_to_neg':
-        line(left, top, right, bottom);
-        this._signBadge(left + (right - left) * 0.25, top + 16, '+', color);
-        this._signBadge(left + (right - left) * 0.75, bottom - 16, '-', color); break;
-
-      case 'shear_linear_neg_to_pos':
-        line(left, bottom, right, top);
-        this._signBadge(left + (right - left) * 0.25, bottom - 16, '-', color);
-        this._signBadge(left + (right - left) * 0.75, top + 16, '+', color); break;
-
+      case 'moment_cantilever_negative': return scaled([[0, 1], [r, 0], [1, 0]]);
+      case 'triangle_positive': return [[0, 0], [1, 1]];
+      case 'shear_linear_pos_to_neg': return [[0, 1], [1, -1]];
+      case 'shear_linear_neg_to_pos': return [[0, -1], [1, 1]];
       case 'moment_parabola_positive':
-        this._drawParabola(ctx, left, right, center, top);
-        this._signBadge(halfAt, top + 16, '+', color); break;
-
       case 'moment_parabola_negative':
-        this._drawParabola(ctx, left, right, center, bottom);
-        this._signBadge(halfAt, bottom - 16, '-', color); break;
+        return scaled(Array.from({ length: 41 }, (_, i) => [i / 40, 4 * (i / 40) * (1 - i / 40)]));
+      default: return [[0, 0], [1, 0]]; // zero
     }
   },
 
-  _drawParabola(ctx, left, right, center, peakY) {
-    const steps = 24;
-    ctx.beginPath();
-    for (let i = 0; i <= steps; i++) {
-      const t = i / steps;            // 0..1
-      const x = left + (right - left) * t;
-      // Parabolic shape: y = peak * 4 t (1 - t); zero at ends, max at midspan.
-      const peakOffset = peakY - center;
-      const y = center + 4 * t * (1 - t) * peakOffset;
-      if (i === 0) ctx.moveTo(x, y);
-      else ctx.lineTo(x, y);
+  // Lage der Spitze eines dreieckigen Momentenverlaufs. Bei der richtigen
+  // Antwort liegt sie unter der Last. Falsche Antworten bekommen einen Platz mit
+  // deutlichem Abstand zur Last und zueinander, sonst wären sie nicht von der
+  // richtigen zu unterscheiden.
+  _peakPosition(shape) {
+    const load = this._loadRatio();
+    const free = [0.25, 0.5, 0.75].filter(at => Math.abs(at - load) > 0.14);
+    for (const opt of this.challenge.options) {
+      if (!/^moment_(triangle|peak)/.test(opt.shape)) continue;
+      const wish = /left/.test(opt.shape) ? 0.25 : /right/.test(opt.shape) ? 0.75 : 0.5;
+      const at = opt.is_correct ? load
+        : free.splice(Math.max(0, free.indexOf(wish)), 1)[0];
+      if (opt.shape === shape) return at;
     }
-    ctx.stroke();
+    return 0.5;
   },
 
-  _drawLineSystemOption(shape, x, y, w, h, system) {
-    const visual = system === 'truss' ? this.challenge.truss : this.challenge.frame;
-    if (!visual) return;
-    const encoded = shape.split(':')[1];
-    const signs = encoded.split('').map(c => c === 'p' ? 1 : c === 'm' ? -1 : 0);
-    const pts = this._visualPoints(visual, x + 34, y + 14, x + w - 34, y + h - 14);
-    const ctx = this.ctx;
-    ctx.strokeStyle = C.beam; ctx.lineWidth = system === 'frame' ? 4 : 3;
-    for (const bar of visual.bars) {
+  // Achsenkreuz mit schraffierter Fläche, darunter Bemassung und Balkenenden.
+  _drawBeamDiagram(ctx, shape, box, { dimensions = true } = {}) {
+    const left = box.left + 28, right = box.right - 24;
+    const withDims = dimensions && box.bottom - box.top >= 120;
+    const top = box.top + 14, bottom = box.bottom - (dimensions ? (withDims ? 44 : 16) : 4);
+    const zero = (top + bottom) / 2, amp = Math.min((bottom - top) / 2, 70);
+    this._drawAxes(ctx, left, right, zero, amp);
+    this._drawArea(ctx, this._shapePoints(shape), left, right, zero, amp);
+    if (!dimensions) return;
+    const labelY = box.bottom - (withDims ? 1 : 0);
+    if (withDims) {
+      const stations = this._beamStations(this.challenge.beam);
+      const xs = stations.map(x => left + (x / this.challenge.beam.length) * (right - left));
+      this._drawDimensions(ctx, xs, box.bottom - 30, this._stationLabels(stations), 12);
+    }
+    this._text(ctx, 'A', left, labelY, { size: 14 });
+    this._text(ctx, 'B', right, labelY, { size: 14 });
+  },
+
+  _drawAxes(ctx, left, right, zero, amp) {
+    this._arrow(ctx, left, zero + amp, left, zero - amp - 14, { width: 1.2, head: 8 });
+    this._arrow(ctx, left, zero, right + 16, zero, { width: 1.2, head: 8 });
+    this._drawSymbol(ctx, left - 23, zero - amp - 2, 15);
+    this._text(ctx, 'x', right + 13, zero + 15, { size: 14, family: EXAM.serif, style: 'italic' });
+  },
+
+  _drawArea(ctx, points, left, right, zero, amp) {
+    const px = t => left + t * (right - left), py = v => zero - v * amp;
+    const valueAt = t => {
+      for (let i = 0; i + 1 < points.length; i++) {
+        const [t0, v0] = points[i], [t1, v1] = points[i + 1];
+        if (t1 > t0 && t >= t0 && t <= t1) return v0 + ((v1 - v0) * (t - t0)) / (t1 - t0);
+      }
+      return 0;
+    };
+    // Schraffur senkrecht zur Achse; dabei Schwerpunkt je Vorzeichen für ⊕/⊖.
+    const n = Math.max(8, Math.round((right - left) / 6));
+    const parts = { '+': [0, 0], '−': [0, 0] };
+    ctx.strokeStyle = EXAM.hatch; ctx.lineWidth = 0.9;
+    for (let i = 0; i < n; i++) {
+      const t = (i + 0.5) / n, v = valueAt(t);
+      if (Math.abs(v) < 1e-3) continue;
+      ctx.beginPath(); ctx.moveTo(px(t), zero); ctx.lineTo(px(t), py(v)); ctx.stroke();
+      const part = parts[v > 0 ? '+' : '−'];
+      part[0] += Math.abs(v); part[1] += Math.abs(v) * t;
+    }
+    ctx.strokeStyle = EXAM.ink; ctx.lineWidth = 2; ctx.lineJoin = 'round';
+    ctx.beginPath(); ctx.moveTo(px(0), zero);
+    for (const [t, v] of points) ctx.lineTo(px(t), py(v));
+    ctx.lineTo(px(1), zero); ctx.stroke();
+    for (const [sign, [weight, moment]] of Object.entries(parts)) {
+      if (!weight) continue;
+      const t = moment / weight;
+      this._signBadge(ctx, px(t), py(valueAt(t) / 2), sign);
+    }
+  },
+
+  // ===== Verlauf über den Stäben =====
+
+  _drawMemberDiagram(ctx, shape, box) {
+    const system = this.challenge.truss || this.challenge.frame;
+    if (!system) return;
+    const signs = [...shape.split(':')[1]].map(c => (c === 'p' ? 1 : c === 'm' ? -1 : 0));
+    const pts = this._visualPoints(system, box.left + 18, box.top + 18, box.right - 18, box.bottom - 18, 1.7);
+    // Kurze Stäbe: Flächen und Vorzeichen verkleinern, damit sie sich nicht stapeln.
+    const shortest = Math.min(...system.bars.map(bar => {
       const s = pts[bar.start_id], e = pts[bar.end_id];
-      ctx.beginPath(); ctx.moveTo(s[0], s[1]); ctx.lineTo(e[0], e[1]); ctx.stroke();
-    }
-    visual.bars.forEach((bar, idx) => {
-      this._drawMemberArea(pts[bar.start_id], pts[bar.end_id], idx < signs.length ? signs[idx] : 0);
+      return Math.hypot(e[0] - s[0], e[1] - s[1]);
+    }));
+    const size = Math.max(0.7, Math.min(1, shortest / 70));
+    system.bars.forEach((bar, i) =>
+      this._drawMemberArea(ctx, pts[bar.start_id], pts[bar.end_id], (signs[i] || 0) * 11 * size));
+    this._drawBars(ctx, system, pts, 2.2);
+    if (this.challenge.challenge_type === 'truss') this._drawHinges(ctx, system.joints, pts, 3.5);
+    // Vorzeichen zuletzt, damit kein Stab sie überdeckt.
+    system.bars.forEach((bar, i) => {
+      const s = pts[bar.start_id], e = pts[bar.end_id];
+      const [nx, ny] = this._memberNormal(s, e);
+      const off = signs[i] ? signs[i] * 6 * size : 0;
+      this._signBadge(ctx, (s[0] + e[0]) / 2 + nx * off, (s[1] + e[1]) / 2 + ny * off,
+        signs[i] > 0 ? '+' : signs[i] < 0 ? '−' : '0', 7 * size);
     });
-    for (const joint of visual.joints) {
-      const [px, py] = pts[joint.joint_id];
-      ctx.strokeStyle = C.blue; ctx.fillStyle = C.paper; ctx.lineWidth = 1;
-      ctx.beginPath(); ctx.arc(px, py, 4, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
-    }
   },
 
-  _drawMemberArea(s, e, sign) {
-    if (sign === 0) {
-      const ctx = this.ctx;
-      ctx.strokeStyle = C.green; ctx.lineWidth = 2; ctx.setLineDash([4, 3]);
-      ctx.beginPath(); ctx.moveTo(s[0], s[1]); ctx.lineTo(e[0], e[1]); ctx.stroke();
-      ctx.setLineDash([]); return;
-    }
-    const dx = e[0]-s[0], dy = e[1]-s[1], len = Math.hypot(dx, dy);
-    if (len < 1e-9) return;
-    const nx = -dy/len, ny = dx/len, off = sign * 13;
-    const sx = s[0]+nx*off, sy = s[1]+ny*off, ex = e[0]+nx*off, ey = e[1]+ny*off;
-    const color = sign > 0 ? C.green : C.orange;
-    const ctx = this.ctx;
-    ctx.fillStyle = sign > 0 ? '#E4F4EA' : '#FFF0DF'; ctx.strokeStyle = color; ctx.lineWidth = 1;
-    ctx.beginPath();
-    ctx.moveTo(s[0], s[1]); ctx.lineTo(e[0], e[1]); ctx.lineTo(ex, ey); ctx.lineTo(sx, sy);
-    ctx.closePath(); ctx.fill(); ctx.stroke();
-    ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(sx, sy); ctx.lineTo(ex, ey); ctx.stroke();
-    this._signBadge((s[0]+e[0]+sx+ex)/4, (s[1]+e[1]+sy+ey)/4, sign > 0 ? '+' : '-', color);
+  _memberNormal(s, e) {
+    const dx = e[0] - s[0], dy = e[1] - s[1], len = Math.hypot(dx, dy) || 1;
+    return [-dy / len, dx / len];
   },
 
-  _visualPoints(visual, left, top, right, bottom) {
-    const xs = visual.joints.map(j => j.x), ys = visual.joints.map(j => j.y);
-    const minX = Math.min(...xs), maxX = Math.max(...xs);
-    const minY = Math.min(...ys), maxY = Math.max(...ys);
-    const spanX = Math.max(maxX-minX, 1), spanY = Math.max(maxY-minY, 1);
-    const pts = {};
-    for (const j of visual.joints) {
-      pts[j.joint_id] = [
-        left + (j.x-minX)/spanX*(right-left),
-        top  + (j.y-minY)/spanY*(bottom-top),
-      ];
+  // `off`: Höhe der Fläche, Vorzeichen bestimmt die Seite.
+  _drawMemberArea(ctx, s, e, off) {
+    if (!off) return;
+    const [nx, ny] = this._memberNormal(s, e);
+    // Etwas vor den Knoten enden, sonst überlappen sich benachbarte Flächen.
+    const at = t => [s[0] + (e[0] - s[0]) * t, s[1] + (e[1] - s[1]) * t];
+    [s, e] = [at(0.12), at(0.88)];
+    const len = Math.hypot(e[0] - s[0], e[1] - s[1]), n = Math.max(2, Math.round(len / 6));
+    ctx.strokeStyle = EXAM.hatch; ctx.lineWidth = 0.9;
+    for (let i = 0; i <= n; i++) {
+      const x = s[0] + ((e[0] - s[0]) * i) / n, y = s[1] + ((e[1] - s[1]) * i) / n;
+      ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x + nx * off, y + ny * off); ctx.stroke();
     }
-    return pts;
+    ctx.strokeStyle = EXAM.ink; ctx.lineWidth = 1.2;
+    ctx.beginPath(); ctx.moveTo(s[0], s[1]);
+    ctx.lineTo(s[0] + nx * off, s[1] + ny * off); ctx.lineTo(e[0] + nx * off, e[1] + ny * off);
+    ctx.lineTo(e[0], e[1]); ctx.stroke();
   },
 
-  _signBadge(x, y, text, color) {
-    const ctx = this.ctx;
-    ctx.strokeStyle = color; ctx.fillStyle = C.paper; ctx.lineWidth = 2;
-    ctx.beginPath(); ctx.arc(x, y, 9, 0, Math.PI*2); ctx.fill(); ctx.stroke();
-    ctx.fillStyle = color; ctx.font = 'bold 10px Helvetica'; ctx.textAlign = 'center';
-    ctx.fillText(text, x, y + 4); ctx.textAlign = 'left';
+  _signBadge(ctx, x, y, text, radius = 8.5) {
+    ctx.strokeStyle = EXAM.ink; ctx.fillStyle = EXAM.paper; ctx.lineWidth = 1.2;
+    ctx.beginPath(); ctx.arc(x, y, radius, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    this._text(ctx, text, x, y + radius * 0.55, { size: radius * 1.7 });
+  },
+
+  _loadRatio() {
+    const beam = this.challenge && this.challenge.beam;
+    return beam && beam.point_loads.length ? beam.point_loads[0].x / beam.length : 0.5;
   },
 });

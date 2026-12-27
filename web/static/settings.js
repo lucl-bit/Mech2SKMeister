@@ -147,22 +147,15 @@ const Settings = {
       }
     }
     // Lager
+    const neighborsOf = label => (fix.bars || [])
+      .filter(b => b.from === label || b.to === label)
+      .map(b => (b.from === label ? b.to : b.from))
+      .map(other => [px(other), py(other)]);
     for (const [label, type] of Object.entries(fix.supports || {})) {
-      const x = px(label), y = py(label);
-      ctx.strokeStyle = '#2F6FED'; ctx.fillStyle = '#E8F0FF'; ctx.lineWidth = 1.6;
-      if (type === 'fixed') {
-        ctx.beginPath(); ctx.moveTo(x - 8, y + 2); ctx.lineTo(x + 8, y + 2); ctx.stroke();
-        for (let i = -6; i <= 6; i += 4) {
-          ctx.beginPath(); ctx.moveTo(x + i, y + 2); ctx.lineTo(x + i - 3, y + 7); ctx.stroke();
-        }
-      } else {
-        ctx.beginPath();
-        ctx.moveTo(x, y); ctx.lineTo(x - 6, y + 9); ctx.lineTo(x + 6, y + 9);
-        ctx.closePath(); ctx.fill(); ctx.stroke();
-        if (type.startsWith('roller')) {
-          ctx.beginPath(); ctx.moveTo(x - 7, y + 12); ctx.lineTo(x + 7, y + 12); ctx.stroke();
-        }
-      }
+      DrawUtils.drawSupport(ctx, px(label), py(label), type, {
+        neighbors: neighborsOf(label), wallSide: (fix.wallSide || {})[label],
+        stroke: '#2F6FED', fill: '#E8F0FF', scale: 0.55,
+      });
     }
     // Punktlasten als Pfeile
     ctx.strokeStyle = '#D9534F'; ctx.fillStyle = '#D9534F'; ctx.lineWidth = 2;
@@ -181,6 +174,7 @@ const Settings = {
     }
     // Knoten
     for (const l of labels) {
+      if ((fix.supports || {})[l] === 'fixed') continue;
       ctx.fillStyle = '#FBFDFF'; ctx.strokeStyle = '#2F6FED'; ctx.lineWidth = 1.6;
       ctx.beginPath(); ctx.arc(px(l), py(l), 3.5, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
     }

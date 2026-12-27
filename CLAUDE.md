@@ -17,6 +17,9 @@ Befehle für Start und Tests: siehe `README.md`.
 - Löser gibt es doppelt (Python und JavaScript). Beide zusammen ändern,
   `tests_static/solver.test.js` vergleicht sie.
 - `mechanics/` und `model/` enthalten nur Rechnung, keine Oberfläche.
+- Lagersymbole nur mit `DrawUtils.drawSupport` zeichnen, nie eigene Varianten bauen.
+- The Basics und Speed Run sehen aus wie die Prüfungsblätter (weiss, schwarze
+  Tusche, Antworttabelle). Vorlagen: `schnittkraft_trainer/exams/`.
 
 ## Frontend (`web/static/`)
 
