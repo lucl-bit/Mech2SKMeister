@@ -34,8 +34,8 @@ jobs:
         with:
           node-version: '24'
 
-      - name: Golden-Vergleich JS gegen Python
-        run: node --test tests_static/solver.test.js
+      - name: JS-Loeser gegen Python, 3D-Karten gegen Handformeln
+        run: node --test tests_static/solver.test.js tests_static/space3d.test.js
 
       - name: Inertia Lab gegen unabhängige Geometrie-Rechnung
         run: node tests_static/inertia_verify.js

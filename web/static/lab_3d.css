@@ -1,0 +1,77 @@
+/* 3D-Ansicht. Farben und Grundelemente kommen aus style.css. */
+.lab3d-body { flex: 1; min-height: 0; display: grid; grid-template-columns: 236px minmax(0, 1fr) 344px; }
+.lab3d-list { overflow-y: auto; background: var(--surface); border-right: 1.5px solid var(--border); padding: 12px; display: flex; flex-direction: column; gap: 4px; }
+.lab3d-list h3 { font-size: .86rem; color: var(--muted); font-weight: 600; margin: 6px 8px 4px; }
+.lab3d-list h3 ~ h3 { margin-top: 16px; }
+.lab3d-list button { flex: none; text-align: left; background: none; border: 1.5px solid transparent; border-radius: 5px; padding: 8px; cursor: pointer; color: var(--ink); font-size: .9rem; line-height: 1.3; }
+.lab3d-list button strong { font-weight: 600; display: block; }
+.lab3d-list button small { color: var(--muted); font-size: .78rem; }
+.lab3d-list button:hover { border-color: var(--border); }
+.lab3d-list button[aria-current="true"] { background: #E6EEFB; border-color: var(--blue); }
+
+.lab3d-stage { position: relative; min-width: 0; min-height: 0; overflow: hidden; background: var(--paper); }
+.lab3d-stage canvas { cursor: grab; }
+.lab3d-stage canvas:active { cursor: grabbing; }
+.lab3d-labels { position: absolute; inset: 0; pointer-events: none; overflow: hidden; }
+.lab3d-label { position: absolute; left: 0; top: 0; white-space: nowrap; font-weight: 700; font-size: .92rem; line-height: 1; text-shadow: 0 0 3px var(--paper), 0 0 3px var(--paper), 0 0 5px var(--paper); }
+.lab3d-label[hidden] { display: none; }
+.lab3d-label.node { color: var(--ink); }
+.lab3d-label.load { color: var(--red); font-style: italic; font-size: 1rem; }
+.lab3d-label.value { font-family: var(--font-mono); font-size: .82rem; }
+.lab3d-message { position: absolute; inset: 0; margin: auto; width: min(340px, 86%); height: fit-content; text-align: center; line-height: 1.5; z-index: 2; background: var(--surface); padding: 14px; border-radius: 5px; }
+.lab3d-message[hidden] { display: none; }
+.lab3d-views { position: absolute; left: 14px; top: 12px; display: flex; gap: 6px; }
+.lab3d-legend { position: absolute; left: 14px; bottom: 12px; font-size: .84rem; color: var(--ink); pointer-events: none; }
+.lab3d-legend i { display: inline-block; width: 12px; height: 12px; border-radius: 2px; margin: 0 5px 0 0; vertical-align: -1px; }
+.lab3d-legend i + i, .lab3d-legend i:not(:first-child) { margin-left: 10px; }
+
+.lab3d-panel { overflow-y: auto; background: var(--surface); border-left: 1.5px solid var(--border); padding: 18px 20px 24px; display: flex; flex-direction: column; gap: 16px; }
+.lab3d-panel h2 { font-family: var(--font-display); font-size: 1.3rem; line-height: 1.15; }
+.lab3d-panel p { line-height: 1.5; font-size: .94rem; }
+#lab3d-source { color: var(--muted); font-size: .82rem; }
+#lab3d-source:empty { display: none; }
+.lab3d-row { display: grid; gap: 6px; }
+.lab3d-row[hidden] { display: none; }
+.lab3d-row > label, .lab3d-row > .head { display: flex; justify-content: space-between; align-items: center; gap: 10px; font-size: .88rem; font-weight: 600; }
+.lab3d-row output { font-family: var(--font-mono); font-weight: 500; font-size: .84rem; color: var(--muted); }
+.lab3d-row input[type=range] { width: 100%; height: 26px; accent-color: var(--blue); cursor: pointer; }
+.lab3d-row input[type=range]:disabled { opacity: .4; }
+.lab3d-row input[type=checkbox] { width: 18px; height: 18px; accent-color: var(--blue); }
+.lab3d-play { display: grid; grid-template-columns: 112px minmax(0, 1fr); gap: 12px; align-items: center; }
+.lab3d-play .btn-accent { padding: 10px 0; }
+.lab3d-segment { display: flex; flex-wrap: wrap; gap: 5px; }
+.lab3d-segment button, .lab3d-views button { background: var(--surface); border: 1.5px solid var(--border); border-radius: 5px; min-height: 36px; padding: 5px 12px; font-size: .88rem; font-weight: 600; cursor: pointer; color: var(--c, var(--ink)); }
+.lab3d-segment button:hover, .lab3d-views button:hover { border-color: var(--ink); }
+.lab3d-segment button[aria-pressed="true"] { border-color: var(--c, var(--ink)); background: var(--c, var(--ink)); color: #fff; }
+.lab3d-readout { display: flex; flex-wrap: wrap; gap: 4px 14px; font-family: var(--font-mono); font-size: .84rem; }
+.lab3d-readout:empty { display: none; }
+.lab3d-readout b { flex: 1 0 100%; font-weight: 500; color: var(--muted); }
+.lab3d-checks { width: 100%; border-collapse: collapse; font-size: .86rem; }
+.lab3d-checks th { text-align: left; color: var(--muted); font-weight: 600; padding: 0 6px 6px 0; font-size: .82rem; }
+.lab3d-checks td { padding: 7px 6px 7px 0; border-top: 1px solid var(--line); vertical-align: top; line-height: 1.35; }
+.lab3d-checks td small { display: block; color: var(--muted); font-size: .8rem; }
+.lab3d-checks td:nth-child(n+2), .lab3d-checks th:nth-child(n+2) { text-align: right; font-family: var(--font-mono); font-variant-numeric: tabular-nums; }
+.lab3d-checks .ok, .lab3d-checks .bad { font-weight: 700; padding-right: 0; }
+.lab3d-panel .ok { color: #22794B; }
+.lab3d-panel .bad { color: #B93732; }
+#lab3d-verdict { font-weight: 700; font-size: .92rem; }
+.lab3d-note { color: var(--muted); font-size: .82rem !important; }
+
+@media (max-width: 1080px) {
+  .lab3d-body { display: flex; flex-direction: column; overflow-y: auto; }
+  .lab3d-list { flex: none; flex-direction: row; overflow: auto hidden; border-right: 0; border-bottom: 1.5px solid var(--border); padding: 8px 14px; align-items: center; }
+  .lab3d-list h3, .lab3d-list h3 ~ h3 { flex: none; margin: 0 6px; }
+  .lab3d-list button { max-width: 210px; min-height: 44px; white-space: nowrap; border-color: var(--border); }
+  .lab3d-list button strong, .lab3d-list button small { overflow: hidden; text-overflow: ellipsis; display: block; }
+  .lab3d-stage { flex: none; height: 52vh; min-height: 300px; }
+  .lab3d-panel { flex: none; overflow: visible; border-left: 0; border-top: 1.5px solid var(--border); }
+  .lab3d-segment button, .lab3d-views button { min-height: 44px; }
+}
+@media (max-width: 560px) {
+  #lab3d-view .topbar { padding: 10px 14px; }
+  .lab3d-panel { padding: 16px; }
+}
+.lab3d-panel sub, .lab3d-label sub { font-size: .75em; line-height: 0; }
+#lab3d-view .btn-back { white-space: nowrap; }
+.btn-3d { background: var(--ink); border-color: var(--ink); color: #fff; font-weight: 700; }
+.btn-3d:hover { filter: brightness(1.35); }
