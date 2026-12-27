@@ -18,7 +18,7 @@ Befehle für Start und Tests: siehe `README.md`.
   `tests_static/solver.test.js` vergleicht sie.
 - `mechanics/` und `model/` enthalten nur Rechnung, keine Oberfläche.
 - Lagersymbole nur mit `DrawUtils.drawSupport` zeichnen, nie eigene Varianten bauen.
-- The Basics und Speed Run sehen aus wie die Prüfungsblätter (weiss, schwarze
+- The Basics, Speed Run und Inertia Lab sehen aus wie die Prüfungsblätter (weiss, schwarze
   Tusche, Antworttabelle). Vorlagen: `schnittkraft_trainer/exams/`.
 
 ## Frontend (`web/static/`)
@@ -34,15 +34,20 @@ Klassische Skripte ohne Module, die Reihenfolge steht in `index.html`.
 | `diagram_game/` | Modi The Basics und Speed Run |
 | `frame_challenge/` | Modus Fachwerk Profi |
 | `truss_builder/` | Modus Fachwerk bauen |
-| `inertia_*.js` | Modus Inertia Lab |
+| `inertia_lab/` | Modus Inertia Lab |
 | `tutor.js` | Tipps und Lösungsweg in Fachwerk Profi |
 | `settings.js`, `scoreboard.js` | Prüfungsdatenbank, Bestenliste |
 
-In den drei Modus-Ordnern definiert die erste Datei (`game.js` bzw.
-`builder.js`) die Klasse mit Zustand und Ablauf. Die übrigen Dateien ergänzen
+In den Modus-Ordnern definiert die erste Datei (`game.js`, `builder.js` bzw.
+`lab.js`) die Klasse mit Zustand und Ablauf. Die übrigen Dateien ergänzen
 Methoden mit `Object.assign(Klasse.prototype, { ... })` nach Aufgabe: `input.js`
 für Bedienung, `drawing.js` für Zeichnen usw. Neue Dateien in `index.html`
 eintragen.
+
+Im `inertia_lab/` stehen Prüfungsaufgaben in `exam_tasks.js` (dort ist auch der
+Aufbau einer Aufgabe beschrieben), eigene in `tasks.js`. Rechnung ohne Oberfläche:
+`geometry.js` und `fields.js`, geprüft von `tests_static/inertia_verify.js`. Neue
+Prüfungsaufgaben dort in `EXAM_KEY` eintragen.
 
 ## Python (`schnittkraft_trainer/`)
 

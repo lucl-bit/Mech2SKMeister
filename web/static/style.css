@@ -308,63 +308,108 @@ select {
   box-shadow: inset 0 -3px 0 currentColor; }
 
 /* ===== INERTIA LAB ===== */
-.inertia-body { display: flex; flex: 1; overflow: hidden; }
-.inertia-body .canvas-wrap { flex: 1 1 50%; min-width: 0; }
+.inertia-body { display: flex; flex: 1; min-height: 0; }
+/* Prüfungsblatt: weiss, schwarze Schrift mit Serifen, Antworttabelle */
+.inertia-sheet {
+  flex: 1 1 58%; min-width: 0; display: flex; flex-direction: column; overflow-y: auto;
+  background: #fff; color: #111; font-family: "Times New Roman", Times, "Liberation Serif", serif;
+}
+#inertia-question { padding: 18px 28px 0; font-size: 1.12rem; line-height: 1.45; max-width: 900px; width: 100%; margin: 0 auto; }
+.inertia-q-head { display: flex; justify-content: space-between; flex-wrap: wrap; gap: 0 16px; margin-bottom: 6px; }
+.inertia-eq { display: block; text-align: center; margin: 4px 0; }
+#inertia-figure { flex: 1 0 300px; min-height: 0; position: relative; }
+#inertia-answers { display: flex; padding: 0 28px 22px; max-width: 900px; width: 100%; margin: 0 auto; }
+.inertia-answers-head {
+  flex: 0 0 104px; border: 1px solid #111; border-right: none; padding: 10px 8px; text-align: center; line-height: 1.3;
+  display: flex; flex-direction: column; gap: 4px;
+}
+.inertia-answers-head b { font-weight: 400; font-family: Calibri, Carlito, "Segoe UI", Helvetica, Arial, sans-serif; }
+.inertia-answers-grid { flex: 1; min-width: 0; display: grid; grid-template-columns: repeat(var(--columns), minmax(0, 1fr)); border: solid #111; border-width: 1px 0 0 1px; }
+.inertia-choice {
+  display: flex; flex-direction: column; align-items: center; justify-content: space-between; gap: 4px; min-height: 84px;
+  padding: 7px 4px 9px; background: #fff; color: #111; border: solid #111; border-width: 0 1px 1px 0;
+  font: 1.12rem "Times New Roman", Times, "Liberation Serif", serif; cursor: pointer;
+}
+.inertia-choice > span:last-child { margin: auto 0; white-space: nowrap; }
+.inertia-choice:hover:not(:disabled) { background: #F1F5FA; }
+.inertia-choice:focus-visible { outline: 2px solid var(--blue); outline-offset: -3px; }
+.inertia-choice:disabled { cursor: default; }
+.inertia-choice.correct { background: #EAF6EF; box-shadow: inset 0 0 0 4px var(--green); }
+.inertia-choice.wrong { background: #FCEEED; box-shadow: inset 0 0 0 4px var(--red); }
+.inertia-letter {
+  width: 22px; height: 22px; border: 1.3px solid #111; border-radius: 50%; line-height: 19px; text-align: center;
+  font-size: .95rem; font-family: Calibri, Carlito, "Segoe UI", Helvetica, Arial, sans-serif;
+}
+.idea #inertia-question, .idea #inertia-answers { display: none; }
+#inertia-svg { display: block; width: 100%; height: 100%; font-family: var(--font-body); }
+.inertia-part { cursor: pointer; }
 .inertia-side {
-  flex: 1 1 50%; min-width: 320px; background: var(--surface);
-  border-left: 1.5px solid var(--border); padding: 18px 20px;
+  flex: 1 1 42%; min-width: 0; max-width: 600px; background: var(--bg);
+  border-left: 1.5px solid var(--border); padding: 18px 20px 28px;
   overflow-y: auto; display: flex; flex-direction: column; gap: 14px;
 }
-.inertia-table {
-  width: 100%; border-collapse: collapse; font-size: .88rem; background: var(--paper);
-  border: 1.5px solid var(--border); border-radius: 5px; overflow: hidden;
+.inertia-side > * { flex: none; }
+.inertia-steps { display: flex; flex-wrap: wrap; gap: 8px; }
+.inertia-step {
+  padding: 8px 12px; border: 1.5px solid var(--border); border-radius: 5px; background: var(--surface);
+  font: 600 .88rem var(--font-body); color: var(--ink); cursor: pointer; box-shadow: inset 0 -3px 0 var(--c);
 }
-.inertia-table th, .inertia-table td { padding: 8px 10px; border-bottom: 1px solid var(--border); text-align: left; }
-.inertia-table th {
-  background: var(--bg); font-weight: 700; color: var(--muted);
-  font-size: .74rem; text-transform: uppercase; letter-spacing: .06em;
+.inertia-step:hover { border-color: var(--c); }
+.inertia-step.on { background: var(--c); border-color: var(--c); color: #fff; }
+.inertia-card {
+  background: var(--surface); border: 1.5px solid var(--border); border-top: 4px solid var(--c);
+  border-radius: 5px; padding: 14px 16px; font-size: .92rem; line-height: 1.5;
 }
-.inertia-table tbody tr:last-child td { border-bottom: none; }
-.inertia-table td { font-family: var(--font-mono); font-variant-numeric: tabular-nums; }
-.part-chip { padding: 2px 8px; border-radius: 4px; font-weight: 700; font-size: .8rem; margin-right: 6px; font-family: var(--font-body); }
+.inertia-card h3 { font-size: 1.08rem; margin-bottom: 6px; }
+.inertia-card h3 small { font: 500 .88rem var(--font-body); color: var(--muted); margin-left: 6px; }
+.inertia-note { color: var(--muted); font-size: .88rem; margin: 6px 0; }
+.inertia-field { padding: 12px 0; border-top: 1px solid var(--line); }
+.inertia-field-text strong { display: block; }
+.inertia-field-text span { color: var(--muted); font-size: .86rem; }
+.inertia-field-calc { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin-top: 8px; min-height: 40px; }
+.inertia-field-calc label { font-size: 1.02rem; white-space: nowrap; }
+.inertia-entry { white-space: nowrap; }
 .inertia-input {
-  width: 76px; padding: 5px 7px; border: 1.5px solid var(--border); border-radius: 4px;
-  background: #fff; font-size: .88rem; font-family: var(--font-mono);
+  width: 128px; padding: 8px 10px; border: 1.5px solid var(--border); border-radius: 4px;
+  background: #fff; font-size: 1rem; font-family: var(--font-mono);
 }
 .inertia-input:focus { outline: 2px solid var(--blue); outline-offset: -1px; border-color: var(--blue); }
 .inertia-input.ok  { border-color: var(--green); background: #EAF7EF; }
 .inertia-input.bad { border-color: var(--red);   background: #FCEAEA; }
+.inertia-help, .inertia-link {
+  border: none; background: none; color: var(--blue); font: 600 .88rem var(--font-body);
+  cursor: pointer; padding: 8px 6px; text-decoration: underline; text-underline-offset: 3px;
+}
+.inertia-msg { font-size: .88rem; }
+.inertia-msg:not(:empty) { margin-top: 6px; }
+.inertia-msg .ok { color: #1F7A4A; }
+.inertia-msg .bad { color: #B53A36; }
+.frac { display: inline-flex; flex-direction: column; vertical-align: middle; text-align: center; line-height: 1.25; margin: 0 2px; }
+.frac > span:first-child { border-bottom: 1.5px solid currentColor; padding: 0 4px; }
+.inertia-contrib { border-top: 1px solid var(--line); padding-top: 12px; color: var(--muted); }
+.inertia-contrib b { color: var(--ink); }
 .inertia-actions { display: flex; gap: 10px; flex-wrap: wrap; }
-.inertia-hint {
-  font-size: .82rem; color: var(--muted); padding: 8px 10px; background: var(--bg);
-  border-radius: 4px; border-left: 3px solid var(--blue);
-}
-.inertia-choices { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; }
-.inertia-choice {
-  display: flex; align-items: center; gap: 10px; padding: 12px 14px; cursor: pointer;
-  background: var(--paper); border: 1.5px solid var(--border); border-radius: 5px;
-  font-size: .92rem; font-weight: 600; color: var(--ink); text-align: left;
-  transition: background .12s, border-color .12s; font-family: var(--font-mono);
-}
-.inertia-choice:hover:not(:disabled) { border-color: var(--teal); }
-.inertia-choice:disabled { cursor: default; opacity: .85; }
-.inertia-choice.correct { background: #EAF7EF; border-color: var(--green); }
-.inertia-choice.wrong   { background: #FCEAEA; border-color: var(--red); }
-.choice-letter {
-  display: inline-flex; align-items: center; justify-content: center; flex: none;
-  width: 28px; height: 28px; border-radius: 4px; background: var(--teal); color: #fff;
-  font-weight: 700; font-size: .9rem; font-family: var(--font-display);
-}
+.inertia-sum, .inertia-result { list-style: none; }
+.inertia-sum li, .inertia-line { display: flex; justify-content: space-between; align-items: center; gap: 4px 12px; flex-wrap: wrap; }
+.inertia-sum li { padding: 6px 0 6px 10px; border-left: 4px solid var(--c); margin-top: 6px; }
+.inertia-result li { margin-top: 10px; }
+.inertia-card .v { font-variant-numeric: tabular-nums; }
+.inertia-bar { display: flex; height: 12px; margin-top: 4px; background: var(--bg); border-radius: 2px; overflow: hidden; }
+.inertia-bar i, .inertia-legend i { background: var(--c); opacity: .45; }
+.inertia-bar i:only-child, .inertia-bar .steiner, .inertia-legend .steiner { opacity: 1; }
+.inertia-legend { font-size: .82rem; color: var(--muted); margin-top: 10px; }
+.inertia-legend i { display: inline-block; width: 12px; height: 12px; border-radius: 2px; vertical-align: -1px; }
+.inertia-legend .steiner { margin-left: 12px; }
+.inertia-total { font-size: 1.1rem; margin-top: 12px; }
+.inertia-verdict { padding: 12px 14px; border-radius: 5px; border: 1.5px solid; line-height: 1.5; font-size: .95rem; }
+.inertia-verdict.ok  { border-color: var(--green); background: #EAF7EF; }
+.inertia-verdict.bad { border-color: var(--red);   background: #FCEAEA; }
+.inertia-slider { display: block; margin: 12px 0; }
+.inertia-slider input { display: block; width: 100%; margin-top: 8px; accent-color: var(--teal); }
+.inertia-steps-list { list-style: none; color: var(--muted); font-size: .88rem; margin-top: 4px; }
+.inertia-result .inertia-steps-list li { margin-top: 4px; }
 
 /* ===== CHEATSHEET ===== */
-.cheatsheet-tab {
-  position: fixed; right: 0; top: 130px; z-index: 80;
-  background: var(--teal); color: #fff; border: none; cursor: pointer;
-  padding: 10px 14px 10px 12px; border-radius: 8px 0 0 8px;
-  font-weight: 700; font-size: .85rem; box-shadow: -2px 2px 8px rgba(0,0,0,.12);
-  writing-mode: vertical-rl; transform: rotate(180deg);
-}
-.cheatsheet-tab:hover { filter: brightness(1.08); }
 .cheatsheet-panel {
   position: fixed; right: 0; top: 80px; bottom: 20px; width: min(420px, 92vw); z-index: 79;
   background: var(--surface); border: 1.5px solid var(--border); border-right: none;
@@ -496,9 +541,6 @@ select {
   .disclaimer { margin: 16px 20px 28px; }
 }
 @media (max-width: 720px) {
-  .inertia-body { flex-direction: column; }
-  .inertia-body .canvas-wrap { flex: 0 0 45vh; }
-  .inertia-side { border-left: none; border-top: 1.5px solid var(--border); }
   .cheatsheet-panel { top: 60px; bottom: 0; width: 100vw; border-radius: 10px 10px 0 0; }
 }
 
@@ -547,3 +589,39 @@ select {
 }
 .fixture-card-actions .btn-tool { flex: 1; }
 .fixture-delete:hover { border-color: #D9534F; color: #D9534F; }
+
+/* Inertia Lab: Knöpfe und Punkte in einer Zeile */
+#inertia-view .topbar-right { flex-direction: row; align-items: center; gap: 10px; }
+#inertia-view .topbar .btn-back, #inertia-source-filter { white-space: nowrap; flex-shrink: 0; }
+@media (max-width: 960px) and (min-width: 721px) {
+  #inertia-view .topbar { padding-left: 14px; padding-right: 14px; gap: 10px; }
+  #inertia-view .topbar-title { font-size: 1rem; line-height: 1.2; }
+}
+@media (max-width: 720px) {
+  #inertia-view .topbar { flex-wrap: wrap; gap: 8px; }
+  #inertia-view .topbar-left { flex: 1 1 100%; }
+  #inertia-view .topbar .btn-back { white-space: nowrap; }
+  #inertia-view .kind-filter { flex: 1 1 100%; }
+  #inertia-view .topbar-right { flex: 1 1 100%; }
+  #inertia-view .points-display { margin-left: auto; }
+  .inertia-input { width: 104px; }
+  .cheatsheet-table th, .cheatsheet-table td { padding: 5px 3px; font-size: .7rem; }
+}
+/* Niedrige Fenster: Tabelle ohne Scrollen sichtbar */
+@media (max-height: 780px) and (orientation: landscape) {
+  #inertia-question { padding-top: 10px; font-size: 1.02rem; line-height: 1.35; }
+  #inertia-figure { flex-basis: 230px; }
+  #inertia-answers { padding-bottom: 12px; }
+  .inertia-choice { min-height: 66px; padding: 4px 4px 6px; font-size: 1.02rem; }
+}
+/* Schmal und hochkant: alles in einer Spalte, die Zeichnung bleibt oben stehen */
+@media (max-width: 860px) and (orientation: portrait) {
+  .inertia-body { flex-direction: column; overflow-y: auto; background: #fff; }
+  .inertia-sheet { display: contents; }
+  #inertia-question { padding: 14px 16px 6px; font-size: 1.02rem; }
+  #inertia-figure { flex: none; height: 34vh; height: 34dvh; position: sticky; top: 0; z-index: 1; background: #fff; border-bottom: 1px solid var(--border); }
+  #inertia-answers { flex: none; order: 3; padding: 14px 12px 24px; flex-direction: column; }
+  .inertia-answers-head { flex: none; flex-direction: row; justify-content: center; border-right: 1px solid #111; border-bottom: none; gap: 8px; padding: 6px; }
+  .inertia-choice { font-size: 1.02rem; }
+  .inertia-side { flex: none; max-width: none; border-left: none; padding: 14px 12px; overflow: visible; }
+}
