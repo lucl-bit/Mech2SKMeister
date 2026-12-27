@@ -80,7 +80,11 @@ Object.assign(TrussBuilder.prototype, {
     for (const n of this.nodes) {
       const isWeld = this.welds.has(n.node_id);
       const isActive = n.node_id === this.activeMemberStart;
-      if (isWeld) {
+      if (this.supports[n.node_id] === 'fixed') {
+        // Der Stab endet an der Wand: kein Gelenkkreis, nur ein Punkt zum Anfassen.
+        ctx.fillStyle = isActive ? TB.beam : TB.blue;
+        ctx.beginPath(); ctx.arc(n.x, n.y, 5, 0, Math.PI * 2); ctx.fill();
+      } else if (isWeld) {
         ctx.fillStyle = isActive ? TB.blue : TB.beam;
         ctx.strokeStyle = TB.beam; ctx.lineWidth = 2;
         ctx.beginPath(); ctx.rect(n.x - 7, n.y - 7, 14, 14); ctx.fill(); ctx.stroke();
@@ -89,12 +93,9 @@ Object.assign(TrussBuilder.prototype, {
         ctx.strokeStyle = TB.blue; ctx.fillStyle = fill; ctx.lineWidth = 3;
         ctx.beginPath(); ctx.arc(n.x, n.y, 8, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
       }
-      // Label auf der stabfreien Seite platzieren (Default: oben).
-      // Bei gelagerten Knoten sitzt dort das Lagersymbol → senkrecht ausweichen.
-      let away = this._awayVec(n.node_id) || [0, -1];
-      if (this.supports[n.node_id]) away = [-away[1], away[0]];
+      const [ox, oy] = this._nodeLabelOffset(n);
       ctx.fillStyle = TB.muted; ctx.font = 'bold 10px Helvetica'; ctx.textAlign = 'center';
-      ctx.fillText(String(n.node_id), n.x + away[0] * 17, n.y + away[1] * 17 + 3);
+      ctx.fillText(String(n.node_id), n.x + ox, n.y + oy);
       ctx.textAlign = 'left';
     }
   },
@@ -118,27 +119,43 @@ Object.assign(TrussBuilder.prototype, {
     ctx.fillText('y', x - 5, y + 90);
   },
 
-  // Lagersymbole physikalisch korrekt (Logik in DrawUtils):
-  // pin/roller nur Boden/Decke, Einspannung rechtwinklig zum Stab.
+  // Wandseite aus der Prüfungsvorlage, solange der Knoten seinen Namen behält.
+  _wallSideOf(nodeId) {
+    const label = (this._labelByNodeId || {})[nodeId];
+    return ((this._passthrough && this._passthrough.wallSide) || {})[label];
+  },
+
   _drawSupport(x, y, type, nodeId) {
-    const ctx = this.ctx;
-    const nb = this._neighborsOf(nodeId);
-    const opts = { stroke: TB.blue, fill: '#E8F0FF', scale: 1.1 };
-    if (type === 'fixed') {
-      DrawUtils.drawFixed(ctx, x, y, DrawUtils.fixedAngle(x, y, nb),
-        { stroke: TB.blue, lineWidth: 5, scale: 1.15 });
-      return;
+    DrawUtils.drawSupport(this.ctx, x, y, type, {
+      neighbors: this._neighborsOf(nodeId),
+      wallSide: this._wallSideOf(nodeId),
+      stroke: TB.blue, fill: '#E8F0FF', scale: 1.15,
+      offset: this.welds.has(nodeId) ? 7 : 0,
+    });
+  },
+
+  // Beschriftung in die freieste Richtung: weg von Stäben, Lager und Kräften.
+  _nodeLabelOffset(n) {
+    const id = n.node_id, type = this.supports[id];
+    const nb = this._neighborsOf(id);
+    const blocked = nb.map(([ox, oy]) => {
+      const len = Math.hypot(ox - n.x, oy - n.y) || 1;
+      return [(ox - n.x) / len, (oy - n.y) / len];
+    });
+    if (type) blocked.push(DrawUtils.supportDir(type, n.x, n.y, nb, this._wallSideOf(id)));
+    for (const load of Object.values(this.loads)) {
+      if (load.node_id !== id) continue;
+      const len = Math.hypot(load.fx, load.fy) || 1;
+      blocked.push([load.fx / len, load.fy / len]);
     }
-    if (type === 'roller_x') {
-      // Blockiert nur x → Symbol liegt horizontal (auf der stabfreien Seite).
-      const away = DrawUtils.awayVec(x, y, nb);
-      const angle = (away && away[0] < -0.3) ? Math.PI / 2 : -Math.PI / 2;
-      DrawUtils.drawRoller(ctx, x, y, 1, { ...opts, angle });
-      return;
+    for (const [axis, dir] of [['rx', [1, 0]], ['ry', [0, 1]]]) {
+      const value = this.reactions[`${axis}:${id}`] || 0;
+      if (Math.abs(value) > 1e-6) blocked.push(dir.map(c => c * Math.sign(value)));
     }
-    const side = DrawUtils.supportSide(x, y, nb);
-    if (type === 'roller' || type === 'roller_y') DrawUtils.drawRoller(ctx, x, y, side, opts);
-    else DrawUtils.drawPin(ctx, x, y, side, opts);
+    if (this.freeEnds.has(id)) blocked.push(this._awayVec(id) || [0, -1]);
+    const d = DrawUtils.freeDirection(blocked);
+    const dist = type === 'fixed' ? 42 : 18;
+    return [d[0] * dist, d[1] * dist + 3];
   },
 
   _drawFreeEnd(x, y, nodeId) {

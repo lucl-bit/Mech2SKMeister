@@ -96,25 +96,13 @@ Object.assign(FrameChallenge.prototype, {
     return out;
   },
 
-  // Richtung vom Knoten zum Lagersymbol. Bei seitlichen Lagern steht die Wand
-  // gegenüber der Struktur; läuft diese senkrecht weg, links, ausser die
-  // Aufgabe gibt mit wallSide die Seite der Vorlage vor.
+  // Richtung vom Knoten zum Lagersymbol, null ohne Lager.
   _supportDir(id, nodes = this.pixelNodes) {
     const type = (this.fixture.supports || {})[id];
     if (!type) return null;
     const [x, y] = nodes[id];
-    const nb = this._neighborsOf(id, nodes);
-    if (type === 'fixed') {
-      const angle = DrawUtils.fixedAngle(x, y, nb);
-      return [-Math.cos(angle), -Math.sin(angle)];
-    }
-    if (type === 'pin_wall' || type === 'roller_x') {
-      const side = (this.fixture.wallSide || {})[id];
-      if (side) return [side === 'right' ? 1 : -1, 0];
-      const away = DrawUtils.awayVec(x, y, nb) || [-1, 0];
-      return [away[0] > 0.1 ? 1 : -1, 0];
-    }
-    return [0, DrawUtils.supportSide(x, y, nb)];
+    return DrawUtils.supportDir(type, x, y, this._neighborsOf(id, nodes),
+      (this.fixture.wallSide || {})[id]);
   },
 
   // Beschriftung in die freieste von acht Richtungen setzen: weg von Stäben,
@@ -142,14 +130,10 @@ Object.assign(FrameChallenge.prototype, {
         blocked.push([(e[1] - s[1]) / len, -(e[0] - s[0]) / len]);
       }
     }
-    let best = null;
-    for (let i = 0; i < 8; i++) {
-      const a = -Math.PI / 2 + i * Math.PI / 4;
-      const d = [Math.cos(a), Math.sin(a)];
-      const closest = Math.max(-1, ...blocked.map(b => b[0] * d[0] + b[1] * d[1]));
-      if (!best || closest < best.closest - 1e-6) best = { d, closest };
-    }
-    return [best.d[0] * dist, best.d[1] * dist + 4];
+    // Neben einer Einspannung reicht die Wand weiter als ein Gelenkkreis.
+    if ((this.fixture.supports || {})[id] === 'fixed') dist += 18;
+    const d = DrawUtils.freeDirection(blocked);
+    return [d[0] * dist, d[1] * dist + 4];
   },
 
   _drawJoints(nodes = this.pixelNodes) {
@@ -157,18 +141,8 @@ Object.assign(FrameChallenge.prototype, {
     const welds = new Set(this.fixture.welds || []);
     const supported = new Set(Object.keys(this.fixture.supports || {}));
     for (const [id, [px, py]] of Object.entries(nodes)) {
-      if (supported.has(id)) {
-        // Gelenklager: Gelenkkreis am Knoten; läuft der Balken biegesteif
-        // durch, sitzt das Gelenk darunter zwischen Balken und Lager.
-        if (this.fixture.supports[id] !== 'fixed') {
-          const dir = this._supportDir(id, nodes);
-          const off = welds.has(id) ? 7 : 0;
-          ctx.fillStyle = FC.paper; ctx.strokeStyle = FC.beam; ctx.lineWidth = 2;
-          ctx.beginPath();
-          ctx.arc(px + dir[0] * off, py + dir[1] * off, 5, 0, Math.PI * 2);
-          ctx.fill(); ctx.stroke();
-        }
-      } else {
+      // Gelagerte Knoten zeichnet _drawSupports samt Gelenkkreis.
+      if (!supported.has(id)) {
         if (welds.has(id)) {
           ctx.fillStyle = FC.beam; ctx.strokeStyle = FC.beam; ctx.lineWidth = 2;
           ctx.beginPath(); ctx.rect(px - 6, py - 6, 12, 12); ctx.fill(); ctx.stroke();
@@ -197,29 +171,17 @@ Object.assign(FrameChallenge.prototype, {
     }
   },
 
-  // Lagersymbole physikalisch korrekt (Logik in DrawUtils):
-  // pin/roller nur Boden/Decke, Einspannung rechtwinklig zum Stab.
+  // Läuft der Balken am Lager biegesteif durch, sitzt das Gelenk darunter
+  // zwischen Balken und Lager.
   _drawSupports(nodes = this.pixelNodes) {
-    const ctx = this.ctx;
+    const welds = new Set(this.fixture.welds || []);
     for (const [id, type] of Object.entries(this.fixture.supports || {})) {
       const [x, y] = nodes[id];
-      const nb = this._neighborsOf(id, nodes);
-      if (type === 'fixed') {
-        DrawUtils.drawFixed(ctx, x, y, DrawUtils.fixedAngle(x, y, nb),
-          { stroke: FC.beam, lineWidth: 4, scale: 0.95 });
-      } else {
-        const opts = { stroke: FC.beam, fill: '#F0F4FA', scale: 0.9 };
-        if (type === 'pin_wall' || type === 'roller_x') {
-          // Horizontal reaction: rollers bear against a vertical wall.
-          opts.angle = this._supportDir(id, nodes)[0] < 0 ? Math.PI / 2 : -Math.PI / 2;
-          if (type === 'pin_wall') DrawUtils.drawPin(ctx, x, y, 1, opts);
-          else DrawUtils.drawRoller(ctx, x, y, 1, opts);
-        } else {
-          const side = DrawUtils.supportSide(x, y, nb);
-          if (type === 'roller' || type === 'roller_y') DrawUtils.drawRoller(ctx, x, y, side, opts);
-          else DrawUtils.drawPin(ctx, x, y, side, opts);
-        }
-      }
+      DrawUtils.drawSupport(this.ctx, x, y, type, {
+        neighbors: this._neighborsOf(id, nodes),
+        wallSide: (this.fixture.wallSide || {})[id],
+        stroke: FC.beam, hinge: 5, offset: welds.has(id) ? 7 : 0,
+      });
     }
   },
 
