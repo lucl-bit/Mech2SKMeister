@@ -73,6 +73,7 @@
         const result = window.SKFrame.solveFrame(
           body.joints, body.bars, body.supports,
           body.loads || [], new Set(body.welds || []), body.distributed_loads || [],
+          body.releases || [],
         );
         return { ok: true, bar_forces: result.bar_forces, reactions: result.reactions };
       } catch (err) {

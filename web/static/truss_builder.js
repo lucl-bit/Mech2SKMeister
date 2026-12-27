@@ -893,6 +893,8 @@ class TrussBuilder {
       }
     }
     if (fixture.markers) this._passthrough.markers = fixture.markers;
+    if (fixture.releases) this._passthrough.releases = fixture.releases;
+    this._releases = (fixture.releases || []).map(r => ({ bar_id: memberIdByBar[r.bar], joint_id: idByLabel[r.node] }));
 
     this.memberForces = {}; this.beamResults = {}; this.reactions = {};
     this.manualSolution = {};
@@ -1069,6 +1071,7 @@ class TrussBuilder {
       supports: Object.entries(this.supports).map(([id, t]) => ({ joint_id: Number(id), support_type: t })),
       welds:    [...this.welds],
       distributed_loads: Object.values(this.distributedLoads),
+      releases: this._releases || [],
     };
     const resp = await fetch('/api/solve-frame', {
       method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body),
@@ -1736,6 +1739,7 @@ class TrussBuilder {
       loads,
       ...(parabolicM.length > 0 ? { parabolicBars: { M: parabolicM } } : {}),
       ...(this._passthrough?.markers ? { markers: this._passthrough.markers } : {}),
+      ...(this._passthrough?.releases ? { releases: this._passthrough.releases } : {}),
       // Lösungen nur mitgeben, wenn tatsächlich gerechnet/gezeichnet wurde —
       // das Spiel rechnet sonst serverseitig selbst.
       ...(hasTruss || hasBeam || hasManual ? { solutions: { N: N_sol, Q: Q_sol, M: M_sol } } : {}),

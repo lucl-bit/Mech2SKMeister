@@ -70,23 +70,52 @@ class DiagramGame {
   async loadChallenge() {
     this._clearTimer();
     this._setFeedback(this.mode === 'speedrun' ? 'Schnell! Klicke den richtigen Verlauf.' : 'Klicke den richtigen Verlauf an.', C.muted);
-    const chNum = this._pickChallengeNumber();
-    const resp = await fetch('/api/challenge', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        convention_id: 'uni',
-        challenge_number: chNum,
-        seed: Math.floor(Math.random() * 1e9),
-      }),
-    });
-    this.challenge = await resp.json();
+    this.challenge = await this._fetchFreshChallenge();
     this.selectedId = null;
     this.checkedId = null;
     this.optionBoxes = {};
     this._updateStatus();
     this.draw();
     if (this.cfg.timer) this._startTimer(this.cfg.timer);
+  }
+
+  // Zieht neu, solange das gleiche Bild mit der gleichen Frage in den letzten
+  // Aufgaben schon vorkam.
+  async _fetchFreshChallenge() {
+    const recent = this._recentPictures = this._recentPictures || [];
+    let challenge = null, key = '';
+    for (let i = 0; i < 12; i++) {
+      const resp = await fetch('/api/challenge', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          convention_id: 'uni',
+          challenge_number: this._pickChallengeNumber(),
+          seed: Math.floor(Math.random() * 1e9),
+        }),
+      });
+      challenge = await resp.json();
+      key = this._pictureKey(challenge);
+      if (!recent.includes(key)) break;
+    }
+    recent.push(key);
+    if (recent.length > 30) recent.shift();
+    return challenge;
+  }
+
+  // Gleiches System, gleiche Lastlage, gleiche Frage. Beträge zählen nicht.
+  _pictureKey(ch) {
+    const sign = v => Math.sign(v || 0);
+    const sys = ch.truss || ch.frame;
+    if (sys) {
+      return JSON.stringify([ch.diagram_kind, sys.joints, sys.bars, sys.supports,
+        sys.loads.map(l => [l.joint_id, sign(l.fx), sign(l.fy)])]);
+    }
+    const b = ch.beam || {};
+    return JSON.stringify([ch.diagram_kind,
+      (b.supports || []).map(s => [s.x / b.length, s.support_type]),
+      (b.point_loads || []).map(l => [(l.x / b.length).toFixed(1), sign(l.force_y), sign(l.force_x)]),
+      (b.distributed_loads || []).map(q => [q.x_start / b.length, q.x_end / b.length, sign(q.q)])]);
   }
 
   nextChallenge() {
@@ -709,9 +738,26 @@ class DiagramGame {
     for (const load of truss.loads) {
       const [px, py] = pts[load.joint_id];
       ctx.strokeStyle = C.load; ctx.fillStyle = C.load; ctx.lineWidth = 3;
-      this._arrowLine(px, py, px + load.fx * 4, py + load.fy * 4);
+      // Last ausserhalb des Fachwerks zeichnen: ziehend, wenn in Kraftrichtung
+      // kein Stab liegt, sonst von der Gegenseite auf den Knoten drückend.
+      const size = Math.hypot(load.fx, load.fy) || 1;
+      const ux = load.fx / size, uy = load.fy / size;
+      const barAhead = truss.bars.some(b => {
+        if (b.start_id !== load.joint_id && b.end_id !== load.joint_id) return false;
+        const o = pts[b.start_id === load.joint_id ? b.end_id : b.start_id];
+        return (o[0] - px) * ux + (o[1] - py) * uy > 0.1 * Math.hypot(o[0] - px, o[1] - py);
+      });
+      const [t0, t1] = barAhead ? [-52, -10] : [10, 52];
+      this._arrowLine(px + ux * t0, py + uy * t0, px + ux * t1, py + uy * t1);
       ctx.font = 'bold 12px Helvetica';
-      ctx.fillText(`${Math.abs(load.fy)} kN`, px + load.fx * 4 + 10, py + load.fy * 4 - 8);
+      const far = barAhead ? t0 : t1;
+      if (Math.abs(ux) > Math.abs(uy)) {
+        ctx.textAlign = 'center';
+        ctx.fillText(`${size} kN`, px + ux * (t0 + t1) / 2, py - 10);
+        ctx.textAlign = 'left';
+      } else {
+        ctx.fillText(`${size} kN`, px + 10, py + uy * far * 0.8 + 4);
+      }
     }
     for (const joint of truss.joints) {
       const [px, py] = pts[joint.joint_id];
@@ -798,10 +844,16 @@ class DiagramGame {
   _drawOptions(w, h) {
     if (!this.challenge) return;
     const boxW = Math.min(480, w * 0.52);
-    const boxH = 78;
     const x0 = (w - boxW) / 2;
-    const startY = Math.max(240, h * 0.36);
-    const gap = 64;
+    // Unter Fachwerk und Rahmen stehen Lager und hängende Lasten: Platz lassen,
+    // damit kein Kasten sie verdeckt. Kästen und Abstände teilen sich den Rest,
+    // so bleibt auch Antwort C auf niedrigen Bildschirmen sichtbar.
+    const isBeam = this.challenge.challenge_type === 'beam';
+    const count = this.challenge.options.length;
+    const startY = isBeam ? Math.min(Math.max(240, h * 0.36), Math.max(200, h - 320)) : 284;
+    const space = Math.max(180, h - startY - 14);
+    const boxH = Math.min(isBeam ? 78 : 110, (space - (count - 1) * 12) / count);
+    const gap = Math.min(64, (space - count * boxH) / Math.max(1, count - 1));
     this.challenge.options.forEach((opt, idx) => {
       this._drawOption(opt, x0, startY + idx * (boxH + gap), boxW, boxH);
     });

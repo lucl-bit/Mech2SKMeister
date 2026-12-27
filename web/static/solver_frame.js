@@ -36,7 +36,7 @@
     return out === 0 ? 0 : out;
   }
 
-  function solveFrame(joints, bars, supportsList, loads, weldsSet, distributedLoads) {
+  function solveFrame(joints, bars, supportsList, loads, weldsSet, distributedLoads, releases) {
     const welds = weldsSet instanceof Set ? weldsSet : new Set(weldsSet || []);
     const dists = distributedLoads || [];
 
@@ -70,9 +70,13 @@
         nextDof += 1;
       }
     }
+    // Gelenkige Stabenden an sonst biegesteifen Knoten (z.B. Pendelstuetze am
+    // durchgehenden Balken)
+    const released = new Set((releases || []).map((r) => JSON.stringify([r.bar_id, r.joint_id])));
+    const isReleased = (bid, jid) => released.has(JSON.stringify([bid, jid]));
     for (const b of bars) {
-      if (!jrotDof.has(b.start_id)) { brotStart.set(b.bar_id, nextDof); nextDof += 1; }
-      if (!jrotDof.has(b.end_id)) { brotEnd.set(b.bar_id, nextDof); nextDof += 1; }
+      if (!jrotDof.has(b.start_id) || isReleased(b.bar_id, b.start_id)) { brotStart.set(b.bar_id, nextDof); nextDof += 1; }
+      if (!jrotDof.has(b.end_id) || isReleased(b.bar_id, b.end_id)) { brotEnd.set(b.bar_id, nextDof); nextDof += 1; }
     }
 
     const nDof = nextDof;
@@ -112,8 +116,8 @@
       const Tt = L.transpose(T);
       const kGlob = L.matMul(L.matMul(Tt, kLoc), T);
 
-      const th1 = jrotDof.has(b.start_id) ? jrotDof.get(b.start_id) : brotStart.get(bid);
-      const th2 = jrotDof.has(b.end_id) ? jrotDof.get(b.end_id) : brotEnd.get(bid);
+      const th1 = brotStart.has(bid) ? brotStart.get(bid) : jrotDof.get(b.start_id);
+      const th2 = brotEnd.has(bid) ? brotEnd.get(bid) : jrotDof.get(b.end_id);
       const dofs = [uxDof.get(b.start_id), uyDof.get(b.start_id), th1,
         uxDof.get(b.end_id), uyDof.get(b.end_id), th2];
 

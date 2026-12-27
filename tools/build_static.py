@@ -107,7 +107,7 @@ def fixture_to_payload(fix: dict) -> tuple[str, dict]:
 
     if not is_frame and not dist_loads:
         return "truss", {"joints": joints, "bars": bars, "loads": loads, "supports": supports}
-    return "frame", {
+    payload = {
         "joints": joints,
         "bars": bars,
         "supports": supports,
@@ -115,6 +115,9 @@ def fixture_to_payload(fix: dict) -> tuple[str, dict]:
         "welds": list(fix.get("welds") or []),
         "distributed_loads": distributed,
     }
+    if fix.get("releases"):
+        payload["releases"] = [{"bar_id": r["bar"], "joint_id": r["node"]} for r in fix["releases"]]
+    return "frame", payload
 
 
 def solve_with_python(kind: str, payload: dict) -> dict | None:
@@ -133,6 +136,7 @@ def solve_with_python(kind: str, payload: dict) -> dict | None:
         bar_forces, reactions = _solve_frame_builder(
             payload["joints"], payload["bars"], payload["supports"],
             payload["loads"], set(payload["welds"]), payload["distributed_loads"],
+            payload.get("releases"),
         )
         return {"bar_forces": {str(k): v for k, v in bar_forces.items()}, "reactions": reactions}
     except Exception:  # noqa: BLE001 - unloesbare Faelle gehoeren nicht in die Golden-Datei

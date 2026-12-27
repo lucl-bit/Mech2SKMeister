@@ -4,6 +4,7 @@ import random
 from dataclasses import dataclass
 from enum import Enum
 
+from schnittkraft_trainer.game.truss_templates import pick_truss
 from schnittkraft_trainer.mechanics.sign_convention import SignConvention
 from schnittkraft_trainer.mechanics.solver import solve_support_reactions
 from schnittkraft_trainer.mechanics.truss_solver import (
@@ -241,8 +242,8 @@ def generate_truss_challenge(
     result = solve_truss(model)
     signs = tuple(_force_sign(result.bar_forces[bar.bar_id], convention) for bar in truss.bars)
     shapes = [f"truss:{_encode_signs(signs)}"]
-    shapes.extend(f"truss:{_encode_signs(item)}" for item in _wrong_sign_patterns(signs))
-    shapes = shapes[:3]
+    wrong = _wrong_sign_patterns(signs)
+    shapes.extend(f"truss:{_encode_signs(item)}" for item in rng.sample(wrong, 2))
     rng.shuffle(shapes)
 
     options = [
@@ -277,42 +278,11 @@ def _truss_template(
     difficulty: int,
     rng: random.Random,
 ) -> tuple[TrussVisual, TrussModel]:
-    if difficulty <= 1:
-        load_value = rng.choice([8.0, 10.0, 12.0])
-        joints = [
-            TrussJoint(1, 0.0, 0.0),
-            TrussJoint(2, 2.0, -1.5),
-            TrussJoint(3, 4.0, 0.0),
-        ]
-        bars = [
-            TrussBar(1, 1, 2),
-            TrussBar(2, 2, 3),
-            TrussBar(3, 1, 3),
-        ]
-        supports = [JointSupport(1, "pin"), JointSupport(3, "roller")]
-        loads = [JointLoad(2, 0.0, load_value)]
-    else:
-        load_value = rng.choice([8.0, 10.0, 12.0, 14.0])
-        side = rng.choice([2, 4])
-        joints = [
-            TrussJoint(1, 0.0, 0.0),
-            TrussJoint(2, 2.0, -1.5),
-            TrussJoint(3, 4.0, 0.0),
-            TrussJoint(4, 6.0, -1.5),
-            TrussJoint(5, 8.0, 0.0),
-        ]
-        bars = [
-            TrussBar(1, 1, 2),
-            TrussBar(2, 2, 3),
-            TrussBar(3, 1, 3),
-            TrussBar(4, 3, 4),
-            TrussBar(5, 4, 5),
-            TrussBar(6, 3, 5),
-            TrussBar(7, 2, 4),
-        ]
-        supports = [JointSupport(1, "pin"), JointSupport(5, "roller")]
-        loads = [JointLoad(side, 0.0, load_value)]
-
+    points, pairs, (pin, roller), (load_node, fx, fy) = pick_truss(difficulty, rng)
+    joints = [TrussJoint(i, float(x), float(y)) for i, (x, y) in enumerate(points, 1)]
+    bars = [TrussBar(i, start, end) for i, (start, end) in enumerate(pairs, 1)]
+    supports = [JointSupport(pin, "pin"), JointSupport(roller, "roller")]
+    loads = [JointLoad(load_node, fx, fy)]
     truss = TrussVisual(joints=joints, bars=bars, loads=loads, supports=supports)
     model = TrussModel(joints=joints, bars=bars, loads=loads, supports=supports)
     return truss, model
